@@ -1,12 +1,14 @@
 {
- "versao": "2026.11.18-02",
- "publicadoEm": "18/11/2026 12:53",
+ "versao": "2026.11.23-01",
+ "publicadoEm": "23/11/2026 08:13",
  "arquivo": "Controle_Estoque_Loja.html",
- "sha256": "34d6b791f250078ea9eca0204c3a9b7403e317fc68bd536d583bbc71f006a947",
- "tamanho": 829033,
- "assinatura": "XXFsrTZcBLCRXc+m7BSi6ADJ+45IkpZSV8fFrNYysOWwNkdTHQeTM8g5D+hkLfjfkcs3sxLisIXLO7MCKhodHpB5pGJxI0gKejD7gXcHr/CuD6UZt4yefDiZGRSB6yQWecViWQVC+3l+HDUQW1W6nc22HCotCAL3uFgZekdvxQV/ZdBfrLRZR6waIVGNzR8RJhZVnVpPOaGgDRc5J7wLd7zeGSxdnVquxJDhhYgIibGQY1yvxaU8ly5BF7/Yit/QAadSzplZAHJoTLuKpFmPjfpR7DIi3kDpsRo3kGI+V+A2gVHPpLxzdIjuS/32pEJASsHMSbPwoGXZOisVoVfshYT++ptfD1VNPurQQN8eb/tMC5FaFt+Pwgl6rMI4FOLigJcseKhqe+Ao00jm3iXu6RM4dc9mA8BRpra8bc/tKgX9QI24PONXvhOTBunqPn6nb+UctSGLB1o8rFzeU+P7l8oTtTntdYnSSnNVWQAOSWB2H8qLKS544FyT0pjB0jtF",
+ "sha256": "0807f74f076eb7e2df684eb8f4f9c2680c83d38c24ad6fc185d77736b92e420d",
+ "tamanho": 837101,
+ "assinatura": "qhRqbgACjOo46TJuPzskwVCrLcIkTsUOqTMjyl376FaKK7gpMctXI1gr6eWT8sWvmNyyZX06bdooB0RhkiLou/QixmbO4fl9ib6QyX85EoVhTNUiBEhPhuDAoYkYavcJOj1hX1aMpJDlGh0MY1bWF4zWDfpmchnhPgJxy3PFCt+V4plbwoRH4tPKisiUvBS0qiYaDbtJ+OAYUQmgRNj37k/JaJlaIgsjxaZpRWLpK34XJgxZb27FT7g6Nmaz9HBoL/KSIIg86vH1typAw/LtGfk1LweutMp38zOOdLMn9HtSKDpT2Cfj73GT7uxKtlV+XJmrZRfFFpE46RAGOAYVUt80CIJUz7U59Q583FxgVYMpt8eCI5BQpnU4CNxTv5ccqj7J760HHctN4Gfth43J0x4I6YfMS4AlBFtJmY0SbGOcaM4NqcWpAF26jN9yDf/EDEnRckBVuPrK45VUhpW7tfGT6pGd/+CWFOguUHkw0CJ1YS9xurjqgJBrP2vruf6U",
  "novidades": [
-  "Etiquetas: novo formato fixo \"Impressora de etiquetas – 30 × 50 mm\" (o mesmo que a Bali usa na C3Tech: 30 de largura × 50 de altura, Normal, sem ajuste). O giro e o ajuste fino agora ficam guardados por formato."
+  "Devolução ao cliente: na troca/devolução, ao escolher devolver o valor, o sistema pergunta se foi em Dinheiro ou Pix; no cancelamento de venda, dá para informar se o valor voltou em dinheiro ou Pix. O caixa desconta da gaveta (dinheiro) ou do Pix, e o comprovante mostra a forma.",
+  "Trocas e Vendas realizadas: buscar a venda pela etiqueta, descrição do produto ou nome do cliente, não só pelo número do recibo.",
+  "Vale-troca não pode mais ser excluído/estornado: ele só baixa quando o cliente usa. Só cashback e presente de aniversário (dados pela loja) continuam podendo ser estornados."
  ],
  "servidor": {
   "versao": "2026.11.18-01",
