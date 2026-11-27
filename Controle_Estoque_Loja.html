@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'self' http://127.0.0.1:8787 https://viacep.com.br https://brasilapi.com.br https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'">
-<meta name="versao-sistema" content="2026.11.23-01">
+<meta name="versao-sistema" content="2026.11.26-01">
 <meta name="atualizacao-url" content="https://raw.githubusercontent.com/paulloalberto-stack/controle-estoque-loja/main">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" id="favicon" href="data:,">
@@ -1612,10 +1612,18 @@ function conteudoRel() {
   <section class="card"><h3>Lista de compra (abaixo do estoque mínimo)</h3>${b.length ? tabelaCompra(b) : '<p class="ok">Nada a comprar.</p>'}</section>`;
 }
 
+const DIAS_SEM_ACESSO = 30;
+const diasSemAcesso = u => { const d = u.ultimoAcesso || u.criado; return d ? Math.floor((Date.now() - new Date(d).getTime()) / 86400000) : 0; };
+function situacaoUsu(u) {
+  if (!u.ativo) { const b = u.bloqueio || {}; return `<span class="tag in" title="${esc(b.em ? 'Bloqueado em ' + fmtDH(b.em) + ' por ' + (b.por || '') + (b.motivo ? ' · ' + b.motivo : '') : '')}">Bloqueado</span>${b.em ? `<br><small class="mut">desde ${fmtDia(b.em.slice(0, 10))}${b.motivo ? ' · ' + esc(b.motivo) : ''}</small>` : ''}`; }
+  const d = diasSemAcesso(u);
+  return '<span class="tag ok">Ativo</span>' + (d >= DIAS_SEM_ACESSO ? `<br><small class="tag at" title="Se essa pessoa não trabalha mais na loja, bloqueie o usuário.">Sem acesso há ${d} dias</small>` : '');
+}
 function usuarios() {
   return `<h2>Usuárias / usuários</h2>
   <section class="card"><div class="acoes" style="margin-bottom:8px"><button class="btn pri" data-act="novoUsuario">+ Novo vendedor / usuário</button></div>
-  <div class="tabw"><table class="tb"><thead><tr><th>Nome</th><th>Login</th><th>Perfil</th><th>Situação</th><th>Último acesso</th><th class="n">Vendas (mês)</th><th class="n">Comissão (mês)</th><th></th></tr></thead><tbody>${db.usuarios.map(u => { const vm = vendasValidas().filter(v => v.usuarioId === u.id && v.data.slice(0, 7) === hoje().slice(0, 7)); return `<tr><td>${esc(u.nome)}</td><td>${esc(u.login)}</td><td>${nomePerfil(u.perfil)}</td><td>${u.ativo ? '<span class="tag ok">Ativo</span>' : '<span class="tag in">Bloqueado</span>'}</td><td>${fmtDH(u.ultimoAcesso)}</td><td class="n">${vm.length} · ${fmtR(vm.reduce((s, v) => s + v.total, 0))}</td><td class="n">${temComissao(u) ? fmtR(comissaoDe(u.id, hoje().slice(0, 8) + '01', hoje()).com) + ' <small>' + esc(textoRegra(u)) + '</small>' : '—'}</td><td class="n">${u.perfil === 'master' && !master() ? '<small>só o master altera</small>' : `<button class="lnk" data-act="editarUsuario" data-id="${u.id}">Editar / senha</button>`}</td></tr>`; }).join('')}</tbody></table></div>
+  <div class="tabw"><table class="tb"><thead><tr><th>Nome</th><th>Login</th><th>Perfil</th><th>Situação</th><th>Último acesso</th><th class="n">Vendas (mês)</th><th class="n">Comissão (mês)</th><th></th></tr></thead><tbody>${db.usuarios.map(u => { const vm = vendasValidas().filter(v => v.usuarioId === u.id && v.data.slice(0, 7) === hoje().slice(0, 7)); return `<tr><td>${esc(u.nome)}</td><td>${esc(u.login)}</td><td>${nomePerfil(u.perfil)}</td><td>${situacaoUsu(u)}</td><td>${fmtDH(u.ultimoAcesso)}</td><td class="n">${vm.length} · ${fmtR(vm.reduce((s, v) => s + v.total, 0))}</td><td class="n">${temComissao(u) ? fmtR(comissaoDe(u.id, hoje().slice(0, 8) + '01', hoje()).com) + ' <small>' + esc(textoRegra(u)) + '</small>' : '—'}</td><td class="n">${u.perfil === 'master' && !master() ? '<small>só o master altera</small>' : `<button class="lnk" data-act="editarUsuario" data-id="${u.id}">Editar / senha</button>${u.id === eu.id ? '' : u.ativo ? ` · <button class="lnk" data-act="bloquearUsu" data-id="${u.id}">Bloquear</button>` : ` · <button class="lnk" data-act="desbloquearUsu" data-id="${u.id}">Desbloquear</button>`}`}</td></tr>`; }).join('')}</tbody></table></div>
+  <p class="mut">Usuário <b>bloqueado</b> não entra no sistema (nem pelo celular) e sai da lista de vendedores; as vendas, comissões e o histórico dele continuam nos relatórios. Para quem saiu da loja, use Bloquear em vez de apagar.</p>
   <p class="mut">Vendedores podem: vender, fazer condicionais, lançar entradas e consultar estoque. Só o administrador cadastra/edita produtos, ajusta estoque, cancela vendas, vê custos e relatórios e cadastra usuários.</p></section>`;
 }
 
@@ -2429,27 +2437,54 @@ function baixar(nome, conteudo, tipo) {
 function formUsuario(u) {
   abrirModal(u ? 'Editar ' + esc(u.nome) : 'Novo vendedor / usuário', `<div class="form2">
     <label>Nome<input id="fu-nome" value="${esc(u ? u.nome : '')}"></label>
-    <label>Usuário (login)<input id="fu-login" value="${esc(u ? u.login : '')}" ${u ? 'readonly' : ''}></label>
+    <label>Usuário (login)<input id="fu-login" value="${esc(u ? u.login : '')}" autocomplete="off" spellcheck="false"></label>
     <label>Perfil<select id="fu-perfil"><option value="vendedora">Vendedor</option><option value="admin" ${u && u.perfil === 'admin' ? 'selected' : ''}>Administrador</option>${podeDarMaster() || (u && u.perfil === 'master') ? `<option value="master" ${u && u.perfil === 'master' ? 'selected' : ''}>Master (suporte) – administrador + atualizar o sistema</option>` : ''}</select></label>
-    ${u ? `<label class="chk"><input type="checkbox" id="fu-ativo" ${u.ativo ? 'checked' : ''}> Pode entrar no sistema</label>` : '<span></span>'}
+    ${u ? `<label class="chk"><input type="checkbox" id="fu-ativo" ${u.ativo ? 'checked' : ''}> Pode entrar no sistema (desmarcado = bloqueado)</label>` : '<span></span>'}
     <label>${u ? 'Nova senha (deixe em branco para manter)' : 'Senha inicial'}<input id="fu-senha" type="password" autocomplete="new-password"></label>
     <label class="chk"><input type="checkbox" id="fu-trocar" ${u ? '' : 'checked'}> Pedir para trocar a senha no próximo acesso</label>
     ${blocoRegraCom(u)}
-  </div>${u && u.bloqueadoAte > Date.now() ? `<p class="err">Bloqueado por senhas erradas até ${horaDe(u.bloqueadoAte)}. Clique em Salvar para liberar agora.</p>` : ''}<p class="mut">Senha: pelo menos 6 caracteres, com letras e números.</p>`, `<button class="btn pri" data-act="salvarUsuario" data-id="${u ? u.id : ''}">Salvar</button>`);
+  </div>${u ? '<p class="mut">O login pode ser trocado: a pessoa passa a entrar com o login novo e a mesma senha. Vendas, comissões e histórico continuam com ela.</p>' : ''}${u && u.bloqueadoAte > Date.now() ? `<p class="err">Bloqueado por senhas erradas até ${horaDe(u.bloqueadoAte)}. Clique em Salvar para liberar agora.</p>` : ''}<p class="mut">Senha: pelo menos 6 caracteres, com letras e números.</p>`, `<button class="btn pri" data-act="salvarUsuario" data-id="${u ? u.id : ''}">Salvar</button>`);
 }
 ACT.novoUsuario = () => { formUsuario(null); mostrarRegraCom(); };
+ACT.bloquearUsu = el => {
+  const u = db.usuarios.find(x => x.id === +el.dataset.id); if (!u) return;
+  if (u.perfil === 'master' && !master()) return aviso('Somente o usuário master altera este usuário.', 'erro');
+  if (u.id === eu.id) return aviso('Você não pode bloquear o seu próprio usuário.', 'erro');
+  if (ehAdm(u) && db.usuarios.filter(x => ehAdm(x) && x.ativo).length < 2) return aviso('É preciso ter pelo menos um administrador ativo.', 'erro');
+  abrirModal('Bloquear ' + esc(u.nome), `<p><b>${esc(u.nome)}</b> (login <b>${esc(u.login)}</b>) não vai mais conseguir entrar no sistema, nem pelo celular, e sai da lista de vendedores. Se estiver usando o sistema agora, sai em até 15 segundos.</p>
+    <p class="mut">Nada é apagado: vendas, comissões, metas e histórico continuam nos relatórios. Dá para desbloquear quando quiser.</p>
+    <label>Motivo (opcional)<input id="bq-motivo" placeholder="Ex.: saiu da loja em 26/11"></label>`, `<button class="btn perigo" data-act="confirmarBloqueioUsu" data-id="${u.id}">Bloquear</button>`);
+  setTimeout(() => $('#bq-motivo') && $('#bq-motivo').focus(), 50);
+};
+ACT.confirmarBloqueioUsu = el => {
+  const u = db.usuarios.find(x => x.id === +el.dataset.id); if (!u || u.id === eu.id) return;
+  const motivo = ($('#bq-motivo') || {}).value ? $('#bq-motivo').value.trim().slice(0, 120) : '';
+  u.ativo = false; u.bloqueio = { em: agora(), por: eu.nome, motivo };
+  registrar('Usuário bloqueado', u.login + (motivo ? ' · ' + motivo : ''), u.nome); salvar(); fecharModal(); render(); aviso(u.nome + ' bloqueado.', 'ok');
+};
+ACT.desbloquearUsu = el => {
+  const u = db.usuarios.find(x => x.id === +el.dataset.id); if (!u) return;
+  if (u.perfil === 'master' && !master()) return aviso('Somente o usuário master altera este usuário.', 'erro');
+  u.ativo = true; u.falhas = 0; u.bloqueadoAte = 0; delete u.bloqueio;
+  registrar('Usuário desbloqueado', u.login, u.nome); salvar(); render(); aviso(u.nome + ' desbloqueado: já pode entrar com o login ' + u.login + '.', 'ok');
+};
 ACT.editarUsuario = el => { const u = db.usuarios.find(u => u.id === +el.dataset.id); if (u && u.perfil === 'master' && !master()) return aviso('Somente o usuário master altera este usuário.', 'erro'); formUsuario(u); mostrarRegraCom(); };
 ACT.salvarUsuario = async el => {
   const id = +el.dataset.id || 0, nome = $('#fu-nome').value.trim(), login = $('#fu-login').value.trim().toLowerCase(), perfil = $('#fu-perfil').value, senha = $('#fu-senha').value;
   if (!nome || !login) return aviso('Preencha nome e usuário.', 'erro');
+  if (!/^[a-z0-9._-]{3,30}$/.test(login)) return aviso('Login: de 3 a 30 letras sem acento, números, ponto, hífen ou sublinhado (sem espaço).', 'erro');
   if (!id || senha) { const e = erroSenhaNova(senha, login); if (e) return aviso(e, 'erro'); }
   let u = id ? db.usuarios.find(x => x.id === id) : null;
-  if (!u && db.usuarios.some(x => x.login === login)) return aviso('Esse login já existe.', 'erro');
+  if (db.usuarios.some(x => x.login === login && x !== u)) return aviso('Esse login já existe.', 'erro');
+  const loginAntigo = u ? u.login : '';
   const ativo = u ? $('#fu-ativo').checked : true;
   if (u && u.perfil === 'master' && !master()) return aviso('Somente o usuário master altera este usuário.', 'erro');
   if (perfil === 'master' && !(u && u.perfil === 'master') && !podeDarMaster()) return aviso('Somente o usuário master pode criar outro master.', 'erro');
   if (ehAdm(u) && (!ehAdm({ perfil }) || !ativo) && db.usuarios.filter(x => ehAdm(x) && x.ativo).length < 2) return aviso('É preciso ter pelo menos um administrador ativo.', 'erro');
+  if (u && u.id === eu.id && !ativo) return aviso('Você não pode bloquear o seu próprio usuário.', 'erro');
   if (!u) { u = { id: db.seq.usu++, login, criado: agora() }; db.usuarios.push(u); }
+  if (loginAntigo && loginAntigo !== login) { u.login = login; registrar('Login alterado', `${nome}: ${loginAntigo} → ${login}`); }
+  if (u.ativo !== ativo && loginAntigo) { if (ativo) { delete u.bloqueio; registrar('Usuário desbloqueado', u.login, nome); } else { u.bloqueio = { em: agora(), por: eu.nome, motivo: '' }; registrar('Usuário bloqueado', u.login, nome); } }
   Object.assign(u, { nome, perfil, ativo });
   if (senha) await definirSenha(u, senha);
   u.falhas = 0; u.bloqueadoAte = 0;
@@ -4645,6 +4680,7 @@ function bloquearTela(motivo) {
   if ($('#lg-user')) { $('#lg-user').value = lg; $('#lg-erro').textContent = 'Tela bloqueada por falta de uso. Digite a senha para continuar (a venda em andamento foi mantida).'; $('#lg-senha').focus(); }
 }
 setInterval(() => { const m = +seg().bloqueioMin; if (eu && m > 0 && Date.now() - ultimoUso > m * 60000) bloquearTela('inatividade'); }, 15000);
+setInterval(() => { if (!eu || MODO_REDE) return; const u = db.usuarios.find(x => x.id === eu.id); if (u && u.ativo === false) { ACT.sair(); setTimeout(() => { const e = $('#lg-erro'); if (e) e.textContent = 'Seu usuário foi bloqueado pelo administrador.'; }, 50); } }, 15000);
 
 /* criptografia dos arquivos de backup (AES-256-GCM, chave derivada da senha do backup) */
 const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 32768) s += String.fromCharCode.apply(null, u8.subarray(i, i + 32768)); return btoa(s); };
@@ -4657,16 +4693,46 @@ async function cifrar(txt, chave, sal, iter) {
   const iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, chave, new TextEncoder().encode(txt)));
   return JSON.stringify({ formato: 'lojaRoupas-cripto', v: 1, alg: 'AES-256-GCM / PBKDF2-SHA256', iter, sal: b64(sal), iv: b64(iv), dados: b64(c) });
 }
+// v2: os dados vão cifrados com uma chave aleatória; essa chave vai guardada duas vezes no arquivo:
+// pela senha do backup da loja (kLoja) e pela chave PÚBLICA de recuperação da P.A.S (kRec, RSA-OAEP).
+// Só quem tem o arquivo da chave PRIVADA (ferramentas/chave_privada_recuperacao.xml) abre sem a senha da loja.
+const CHAVE_RECUPERACAO = { kty: 'RSA', e: 'AQAB', n: 'vrUx1qQ8caz4wGlR6pHSzNv5qvSE0kNxbem77E9qnTpGvUESEkujNEZvz3w1V9wzPuq6AouUj1VvBmqPLsCsJIqlYstwM8TD8uounwsV6ng6gk92DK3SodZ8klSChyeGX5m_gAXBcT_NNI-EwxmjMeONxK0nLgenyKzb6ihz6CL9BhwcteN8g7864eB-1QsuMtyH6IxJZqnyeyFIqGDxm_8Grnh3JLDgb0if2q2XhrkyHBg_Ufq-G6czDM1kgDxpaj24HAcmowtV9Sj6QGZJO9kfWNmdw41KcETc1OFzOli9fozMXr6m4QXhbjTlARRBoiZgnF5ZHRYZI_Wldv1j-7fpHONfkrsHhaedeRkHfRp64BgkqMZWfqJEIJ01X0obIwa_IjrViN5oYKAH0wxuI-AgrW6npX-Zc-hcS0b0yQIaOhf8do3ysQGvwubSOHAi3GoZZ0dHZwnHjxYCchKcqw5ABQ1APbr_2BVxCLI1Yak-1v7Nk3WZ9cuxRk-yZUqV' };
+const ID_RECUPERACAO = 'PAS-REC-1';
+async function cifrarV2(txt, chaveLoja, sal, iter) {
+  const raw = crypto.getRandomValues(new Uint8Array(32)), dek = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, dek, new TextEncoder().encode(txt)));
+  const ivL = crypto.getRandomValues(new Uint8Array(12)), kL = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: ivL }, chaveLoja, raw));
+  const pub = await crypto.subtle.importKey('jwk', Object.assign({ alg: 'RSA-OAEP-256', ext: true }, CHAVE_RECUPERACAO), { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt']);
+  const kR = new Uint8Array(await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, pub, raw)); raw.fill(0);
+  return JSON.stringify({ formato: 'lojaRoupas-cripto', v: 2, alg: 'AES-256-GCM / PBKDF2-SHA256 + RSA-OAEP-3072 (recuperação)', iter, sal: b64(sal), iv: b64(iv), kLoja: { iv: b64(ivL), k: b64(kL) }, kRec: { id: ID_RECUPERACAO, k: b64(kR) }, dados: b64(c) });
+}
+async function abrirComChave(obj, rawKey) {
+  const dek = await crypto.subtle.importKey('raw', rawKey, 'AES-GCM', false, ['decrypt']);
+  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: deb64(obj.iv) }, dek, deb64(obj.dados)));
+}
 async function decifrar(obj, senha) {
   const chave = await chaveDeSenha(senha, deb64(obj.sal), obj.iter);
+  if (obj.v >= 2) return abrirComChave(obj, new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: deb64(obj.kLoja.iv) }, chave, deb64(obj.kLoja.k))));
   return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: deb64(obj.iv) }, chave, deb64(obj.dados)));
+}
+// chave privada de recuperação (arquivo .xml do suporte) -> CryptoKey; nunca é guardada
+const xmlB64u = t => t.trim().replace(/[+]/g, '-').replace(/[/]/g, '_').replace(/=+$/, '');
+async function chaveRecuperacaoDeXml(texto) {
+  const x = new DOMParser().parseFromString(texto, 'application/xml'), g = n => { const el = x.getElementsByTagName(n)[0]; return el ? xmlB64u(el.textContent) : ''; };
+  if (!g('D')) throw new Error('este arquivo não é a chave PRIVADA de recuperação');
+  if (g('Modulus') !== CHAVE_RECUPERACAO.n) throw new Error('esta não é a chave de recuperação dos backups (talvez seja a das licenças ou das atualizações)');
+  return crypto.subtle.importKey('jwk', { kty: 'RSA', n: g('Modulus'), e: g('Exponent'), d: g('D'), p: g('P'), q: g('Q'), dp: g('DP'), dq: g('DQ'), qi: g('InverseQ'), alg: 'RSA-OAEP-256', ext: false }, { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['decrypt']);
+}
+async function decifrarRecuperacao(obj, chavePriv) {
+  if (!(obj.v >= 2 && obj.kRec)) throw new Error('ANTIGO');
+  return abrirComChave(obj, new Uint8Array(await crypto.subtle.decrypt({ name: 'RSA-OAEP' }, chavePriv, deb64(obj.kRec.k))));
 }
 const criptoBk = () => db.config.bkCripto || { ativo: false };
 // conteúdo do arquivo de backup: criptografado se a opção estiver ligada
 async function conteudoBackup(txt) {
   const c = criptoBk(); if (!c.ativo) return txt;
   const k = await kvLer('chaveBackup'); if (!k) throw new Error('SENHA_BACKUP');
-  return cifrar(txt, k, deb64(c.sal), c.iter);
+  return cifrarV2(txt, k, deb64(c.sal), c.iter);
 }
 async function guardarChave(senha, c) { await kvGravar('chaveBackup', await chaveDeSenha(senha, deb64(c.sal), c.iter)); }
 ACT.ativarCripto = async () => {
@@ -4692,10 +4758,25 @@ ACT.confirmarSemCripto = async () => { db.config.bkCripto = { ativo: false }; aw
 let criptoPendente = null;
 function pedirSenhaArquivo(obj, nome) {
   criptoPendente = { obj, nome };
-  abrirModal('Backup protegido por senha', `<p><b>${esc(nome)}</b> está criptografado. Digite a senha do backup.</p><label>Senha do backup<input id="ra-senha" type="password" data-enter="abrirArquivoCripto" autofocus></label>`,
+  abrirModal('Backup protegido por senha', `<p><b>${esc(nome)}</b> está criptografado. Digite a senha do backup.</p><label>Senha do backup<input id="ra-senha" type="password" data-enter="abrirArquivoCripto" autofocus></label>
+    <details class="rec-bk" style="margin-top:12px"><summary>Esqueceu a senha? Recuperação pelo suporte (P.A.S)</summary>
+      <p class="mut">${obj.v >= 2 ? 'Este backup também pode ser aberto pelo suporte com o arquivo da <b>chave de recuperação</b> (fica só com a P.A.S Soluções Tecnológicas). Selecione o arquivo da chave: ela é usada só agora e não fica gravada neste computador.' : 'Este backup foi gravado antes da chave de recuperação existir (versão anterior a 26/11/2026): só abre com a senha do backup.'}</p>
+      ${obj.v >= 2 ? '<button class="btn" data-act="abrirArquivoRec">Selecionar a chave de recuperação…</button><input type="file" id="ra-chave" accept=".xml" hidden>' : ''}
+    </details>`,
     '<button class="btn pri" data-act="abrirArquivoCripto">Abrir</button>');
   setTimeout(() => $('#ra-senha') && $('#ra-senha').focus(), 50);
 }
+ACT.abrirArquivoRec = () => {
+  const inp = $('#ra-chave'); if (!inp) return; inp.value = '';
+  inp.onchange = async () => {
+    const p = criptoPendente, f = inp.files[0]; if (!p || !f) return;
+    let txt;
+    try { txt = await decifrarRecuperacao(p.obj, await chaveRecuperacaoDeXml(await f.text())); importado = JSON.parse(txt); }
+    catch (e) { return aviso(e && e.message && e.message !== 'ANTIGO' && !/operation|decrypt/i.test(e.message) ? 'Chave recusada: ' + e.message + '.' : 'Não foi possível abrir este backup com essa chave.', 'erro'); }
+    criptoPendente = null; registrar('Backup aberto com a chave de recuperação do suporte', p.nome); abrirRestauracao(p.nome + ' (aberto pela chave de recuperação)');
+  };
+  inp.click();
+};
 ACT.abrirArquivoCripto = async () => {
   const p = criptoPendente; if (!p) return;
   try { importado = JSON.parse(await decifrar(p.obj, $('#ra-senha').value)); } catch (e) { return aviso('Senha incorreta (ou arquivo danificado).', 'erro'); }
@@ -4779,6 +4860,7 @@ async function infoArmazenamento() {
    registra a atualização e mostra as novidades ao administrador. Uma cópia ANTIGA do sistema não grava sobre dados mais novos sem confirmação. */
 const VERSAO_APP = (document.querySelector('meta[name="versao-sistema"]') || {}).content || '0';
 const NOVIDADES = [
+  { v: '2026.11.26-01', itens: ['Usuárias / usuários: botões Bloquear e Desbloquear na lista, com motivo (ex.: "saiu da loja"). Usuário bloqueado não entra (nem pelo celular), sai da lista de vendedores e, se estiver usando o sistema, sai em até 15 segundos. Vendas, comissões e histórico continuam nos relatórios.', 'A lista avisa "Sem acesso há N dias" (30 ou mais) para lembrar de bloquear quem não trabalha mais na loja.', 'O login (usuário) agora pode ser alterado em Editar / senha: a pessoa entra com o login novo e a mesma senha. A troca fica no registro de atividades.', 'Backup criptografado: além da senha do backup da loja, cada arquivo novo também pode ser aberto pelo suporte da P.A.S com a chave de recuperação (um arquivo que fica só com a P.A.S). Se a loja esquecer a senha do backup, o suporte consegue restaurar. Backups gravados antes desta versão continuam abrindo só com a senha.'] },
   { v: '2026.11.23-01', itens: ['Devolução ao cliente: na troca/devolução, ao escolher devolver o valor, o sistema pergunta se foi em Dinheiro ou Pix; no cancelamento de venda, dá para informar se o valor voltou em dinheiro ou Pix. O caixa desconta da gaveta (dinheiro) ou do Pix, e o comprovante mostra a forma.', 'Trocas e Vendas realizadas: buscar a venda pela etiqueta, descrição do produto ou nome do cliente, não só pelo número do recibo.', 'Vale-troca não pode mais ser excluído/estornado: ele só baixa quando o cliente usa. Só cashback e presente de aniversário (dados pela loja) continuam podendo ser estornados.'] },
   { v: '2026.11.18-02', itens: ['Etiquetas: novo formato fixo "Impressora de etiquetas – 30 × 50 mm" (o mesmo que a Bali usa na C3Tech: 30 de largura × 50 de altura, Normal, sem ajuste). O giro e o ajuste fino agora ficam guardados por formato.'] },
   { v: '2026.11.18-01', itens: ['Servidor: só uma cópia pode rodar por vez. Antes, no Windows, o servidor podia subir duas vezes (inicialização do Windows + atalho) e as duas atendiam ao mesmo tempo, o que confundia a atualização e duplicava e-mails e backups. A atualização do servidor espera até 1 minuto para ele voltar.'] },
@@ -5349,7 +5431,7 @@ const AJUDA_MAPA = [
   ['comissoes', 'adm', 'Comissão de cada vendedor pela regra de cada um: extrato, fechamento do mês, recibo, PDF e Excel.'],
   ['metas', 'todos', 'Metas do mês por vendedor, com faixas de bônus, ranking, ritmo e dia a dia (recurso Premium).'],
   ['relatorios', 'adm', 'Vendas do período por vendedor, forma de pagamento, tipo e marca, e estoque por tipo e tamanho (sintético ou analítico, em PDF ou Excel).'],
-  ['usuarios', 'adm', 'Cadastro de vendedores e administradores: perfil, senha e regra de comissão.'],
+  ['usuarios', 'adm', 'Cadastro de vendedores e administradores: perfil, login, senha e regra de comissão. Bloquear / Desbloquear quem saiu da loja (o histórico continua) e trocar o login.'],
   ['logs', 'adm', 'Histórico de logs: quem fez o quê e quando no sistema.'],
   ['premium', 'adm', 'Recursos Premium: o que a licença libera (celular, taxas, inventário, promoções, cashback, metas) e onde configurar cada um.'],
   ['config', 'adm', 'Configurações: empresa e logo, recibos e impressão (vias, Pix), aparência, vendas e estoque, segurança, sobre e atualização, licença, backup e dados (com backup na nuvem). O master vê também o E-mail de monitoramento.'],
@@ -5532,7 +5614,10 @@ const AJUDA_PERGUNTAS = [
   { p: 'A mercadoria nova vai direto para lá atrás. Como registro?', quem: 'todos', r: 'Em Entrada de mercadoria, no campo Guardar em, escolha Estoque (lá atrás) antes de confirmar. Para o salão, deixe Araras.' },
   { p: 'Devolução e troca voltam para onde?', quem: 'todos', r: 'Para as Araras. Se a peça for guardada lá atrás, faça a transferência Araras → Estoque.' },
   { p: 'Esqueci a minha senha. E agora?', quem: 'todos', r: 'Peça a um administrador: Usuárias / usuários → Editar / senha → digite uma senha nova e salve. No próximo acesso você define a sua.' },
-  { p: 'Apareceu que o meu usuário está bloqueado.', quem: 'todos', r: 'Depois de várias senhas erradas seguidas, o usuário fica bloqueado por alguns minutos. Espere ou peça ao administrador: Usuárias / usuários → Editar / senha → Salvar libera na hora.' },
+  { p: 'Apareceu que o meu usuário está bloqueado.', quem: 'todos', r: 'Depois de várias senhas erradas seguidas, o usuário fica bloqueado por alguns minutos. Espere ou peça ao administrador: Usuárias / usuários → Editar / senha → Salvar libera na hora. Se a mensagem for "Usuário desativado", o administrador bloqueou o seu usuário: só ele desbloqueia.' },
+  { p: 'Uma pessoa saiu da loja. Apago o usuário dela?', quem: 'adm', r: 'Não apague: em Usuárias / usuários clique em <b>Bloquear</b> na linha dela e escreva o motivo (ex.: "saiu da loja"). Ela não entra mais (nem pelo celular) e sai da lista de vendedores, mas as vendas, comissões e metas dela continuam nos relatórios. Se voltar, clique em <b>Desbloquear</b>. A lista avisa "Sem acesso há N dias" para quem não entra há 30 dias ou mais.' },
+  { p: 'Como troco o login (usuário) de alguém?', quem: 'adm', r: 'Usuárias / usuários → <b>Editar / senha</b> → mude o campo <b>Usuário (login)</b> → Salvar. Use de 3 a 30 letras sem acento, números, ponto, hífen ou sublinhado (sem espaço). A senha continua a mesma e o histórico fica com a pessoa. A troca aparece no registro de atividades.' },
+  { p: 'Esqueci a senha do backup. Perdi meus backups?', quem: 'adm', r: 'Os backups gravados a partir da versão 2026.11.26 também podem ser abertos pelo suporte da P.A.S, que guarda a <b>chave de recuperação</b>. Chame o suporte: ele restaura o backup e você cadastra uma senha nova em Configurações → Segurança (desligar e ligar a criptografia de novo). Backups mais antigos que essa versão só abrem com a senha.' },
   { p: 'O sistema pediu a senha de novo no meio do trabalho.', quem: 'todos', r: 'É o bloqueio por falta de uso, para ninguém usar o seu usuário quando você sai do caixa. Digite a senha: a venda que estava sendo montada continua lá.' },
   { p: 'O produto não aparece quando eu procuro na venda.', quem: 'todos', r: 'Confira se ele tem estoque: produtos zerados ficam na aba Sem estoque de Produtos e estoque. Tente também pelo código da etiqueta. Produto inativo não aparece para venda.' },
   { p: 'Como dou desconto?', quem: 'todos', r: 'Na tela de Vendas, no campo Desconto, digite o valor antes de finalizar. Ele já vem em %; para dar em reais, troque para R$ na caixinha ao lado.' },
@@ -7010,7 +7095,8 @@ const MANUAL = [
       <tr><td><b>Administrador</b></td><td>Tudo do vendedor + produtos, entradas, financeiro, comissões, metas, promoções, relatórios, usuários, configurações, licença.</td><td>Dono e gerente (o mínimo de pessoas)</td></tr>
       <tr><td><b>Master (suporte)</b></td><td>Tudo do administrador + instalar atualizações, este manual, cadastrar outros masters. Não aparece como vendedor nas metas.</td><td>Só o suporte (P.A.S)</td></tr></tbody></table>
     <p class="mn-dica">Regra: nunca entregue a senha do master à loja. Enquanto não existe master, um administrador consegue criar o primeiro; depois disso, só um master cria outro.</p>
-    ${mnP('login', 'Tela de entrada (usuário e senha de cada pessoa).')}` },
+    ${mnP('login', 'Tela de entrada (usuário e senha de cada pessoa).')}
+    <p class="mn-dica">Quem sai da loja: <b>Bloquear</b> em Usuárias / usuários (com motivo), nunca apagar — o histórico continua. O bloqueio derruba na hora quem está usando o sistema (até 15 s) e as sessões do celular. O login pode ser trocado em Editar / senha; o registro de atividades guarda o antigo e o novo.</p>` },
   { id: 'implantacao', t: 'Implantação numa loja nova (passo a passo)', h: `
     <ol class="mn-passos">
       <li><b>Antes de ir:</b> gere a licença da loja (item Licença) com o CNPJ e os recursos contratados; leve o pacote <code>Instalar_Controle_Estoque.zip</code> e um pen drive.</li>
@@ -7065,7 +7151,10 @@ const MANUAL = [
       <tr><td>Backup agendado/exportado</td><td><code>backups\\arquivos</code> e a pasta extra</td><td>Restaurar em outro computador (Restaurar backup).</td></tr>
       <tr><td>Cópias internas</td><td>Dentro do sistema (20 últimas)</td><td>Voltar atrás antes de uma restauração ou atualização.</td></tr></tbody></table>
     <ol class="mn-passos"><li>Configure a <b>pasta extra</b> (pen drive, OneDrive ou rede) e o horário.</li><li>Ligue a <b>criptografia</b> e anote a senha fora do computador: sem ela o backup não abre.</li><li>Teste uma restauração num computador de teste a cada implantação.</li></ol>
-    <p class="mn-dica">Perdeu a senha da criptografia: os backups antigos não abrem. Faça um backup novo com a senha nova.</p>` },
+    <h4>Chave de recuperação (só o suporte)</h4>
+    <p>Desde a versão 2026.11.26 cada backup criptografado leva a chave dos dados guardada duas vezes: pela <b>senha do backup da loja</b> e pela <b>chave pública de recuperação da P.A.S</b> (RSA 3072). Quem tem o arquivo da chave <b>privada</b> abre o backup sem a senha da loja. A chave privada é <code>ferramentas\\chave_privada_recuperacao.xml</code> (no computador do suporte, fora do pacote e do GitHub; guarde uma cópia em pen drive/cofre). Perder esse arquivo = deixa de existir a recuperação; vazar = quem tiver um backup consegue abrir.</p>
+    <ol class="mn-passos"><li>Na loja (ou num computador de teste): Configurações → Backup e dados → <b>Restaurar backup</b> → escolha o arquivo.</li><li>Na janela da senha, abra <b>Esqueceu a senha? Recuperação pelo suporte</b> → <b>Selecionar a chave de recuperação…</b> → escolha o <code>chave_privada_recuperacao.xml</code> (leve num pen drive; não copie para o computador da loja).</li><li>Confira e confirme a restauração. Fica no registro: "Backup aberto com a chave de recuperação do suporte".</li><li>Peça ao administrador para cadastrar uma senha nova do backup: Configurações → Segurança → desligar e ligar a criptografia.</li></ol>
+    <p class="mn-dica">Backups gravados antes de 26/11/2026 (formato v1) não têm a chave de recuperação: só abrem com a senha da loja. Use a recuperação só a pedido da loja (LGPD: o suporte age como operador).</p>` },
   { id: 'celular', t: 'Venda pelo celular (Premium)', h: `
     <ol class="mn-passos">
       <li>Recursos Premium → <b>Ligar venda pelo celular</b>. Aparecem o QR Code e os endereços (HTTPS 8443 e instalação 8788).${mnP('cel_premium', 'Recursos Premium com a venda pelo celular ligada.')}</li>

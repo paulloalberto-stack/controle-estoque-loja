@@ -21,7 +21,7 @@ class ServidorHTTP(ThreadingHTTPServer):
             self.socket.setsockopt(_sock.SOL_SOCKET, _sock.SO_EXCLUSIVEADDRUSE, 1)
         super().server_bind()
 
-VERSAO_SERVIDOR = '2026.11.18-01'
+VERSAO_SERVIDOR = '2026.11.26-01'
 PORTA = int(os.environ.get('LOJA_PORTA') or 8787)   # outra porta só em testes
 ORIGENS_OK = {'http://127.0.0.1:%d' % PORTA, 'http://localhost:%d' % PORTA}
 MARCA = 'X-Controle-Estoque'   # cabeçalho que só o próprio sistema manda (outro site não consegue mandar sem permissão)
@@ -1603,9 +1603,25 @@ def entrar_rede(b, login, senha):
     return None, 'usuário ou senha incorretos'
 
 
+def usuario_ativo(b, uid):
+    """o usuário ainda existe e não foi bloqueado pelo administrador"""
+    try:
+        for t in b._lista('usuarios') if b and 'usuarios' in b.colecoes() else []:
+            u = json.loads(t)
+            if u.get('id') == uid:
+                return u.get('ativo') is not False
+    except Exception:
+        return True
+    return False
+
+
 def sessao(tok):
     s = SESSOES.get(tok or '')
     if s and s['exp'] > time.time():
+        if not usuario_ativo(BANCO_ATIVO, s['uid']):
+            SESSOES.pop(tok or '', None)
+            log('celular: sessão de %s encerrada (usuário bloqueado)' % s.get('nome', ''))
+            return None
         s['exp'] = time.time() + TEMPO_SESSAO
         return s
     SESSOES.pop(tok or '', None)
