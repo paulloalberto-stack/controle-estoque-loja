@@ -21,7 +21,7 @@ class ServidorHTTP(ThreadingHTTPServer):
             self.socket.setsockopt(_sock.SOL_SOCKET, _sock.SO_EXCLUSIVEADDRUSE, 1)
         super().server_bind()
 
-VERSAO_SERVIDOR = '2026.11.26-01'
+VERSAO_SERVIDOR = '2026.11.27-01'
 PORTA = int(os.environ.get('LOJA_PORTA') or 8787)   # outra porta só em testes
 ORIGENS_OK = {'http://127.0.0.1:%d' % PORTA, 'http://localhost:%d' % PORTA}
 MARCA = 'X-Controle-Estoque'   # cabeçalho que só o próprio sistema manda (outro site não consegue mandar sem permissão)
@@ -41,6 +41,13 @@ LIC_N = int('a9b7adfb44d498f7ebae9fc6c25271af4cb6d5d23ea68b708a484183962ff344641
 LIC_E = int('010001', 16)
 CHAVE_E = int('010001', 16)
 NL = chr(10)
+GENESE_LOGS = 'lojaRoupas|registro de atividades|v1'
+
+
+def selo_log(anterior, ident, registro):
+    return hashlib.sha256(('%s|%s|%s' % (anterior, ident, registro)).encode('utf-8')).hexdigest()
+
+
 RESERVADAS = {'meta', 'fotos', 'logs', 'copias', 'colecoes', 'sqlite_sequence', 'apagados'}
 NOME_OK = re.compile('^[a-z][A-Za-z0-9_]{0,40}$')
 MAX_COPIAS = 20
@@ -97,6 +104,29 @@ class Banco:
         self.c.execute('CREATE INDEX IF NOT EXISTS apagados_ver ON apagados(ver)')
         for nome in self.colecoes():
             self._preparar(nome)
+        # versão 2026.11.27: registro de atividades encadeado (cada linha leva o selo da anterior)
+        if 'cadeia' not in self._cols('logs'):
+            self.c.execute('ALTER TABLE logs ADD COLUMN cadeia TEXT')
+        if self.meta_interna('logsSelo') is None:
+            self._selar_logs_antigos()
+
+    def _selar_logs_antigos(self):
+        """só na 1ª vez: sela as linhas que já existiam (a partir daqui qualquer linha sem selo é erro)"""
+        with self.trava:
+            self.c.execute('BEGIN IMMEDIATE')
+            try:
+                ant, n, ult = GENESE_LOGS, 0, 0
+                for ident, reg in self.c.execute('SELECT id, registro FROM logs ORDER BY id').fetchall():
+                    ant = selo_log(ant, ident, reg)
+                    self.c.execute('UPDATE logs SET cadeia=? WHERE id=?', (ant, ident))
+                    n += 1; ult = ident
+                agora_ = datetime.datetime.now().isoformat(timespec='seconds')
+                self.c.execute('INSERT OR REPLACE INTO meta(chave, valor) VALUES(?,?)', ('__logsSelo', json.dumps({'n': n, 'id': ult, 'cadeia': ant, 'em': agora_, 'seladoEm': agora_, 'antigos': n})))
+                self.c.execute('COMMIT')
+            except Exception:
+                self.c.execute('ROLLBACK')
+                raise
+        log('registro de atividades selado: %d linha(s) que já existiam' % n)
 
     def _preparar(self, nome):
         self.c.execute('CREATE TABLE IF NOT EXISTS "%s"(pos INTEGER PRIMARY KEY, id TEXT, registro TEXT NOT NULL, ver INTEGER DEFAULT 0, por TEXT)' % nome)
@@ -354,6 +384,8 @@ class Banco:
             self.c.execute('BEGIN IMMEDIATE')
             try:
                 n = 0
+                selo = self.meta_interna('logsSelo') or {}
+                ant = selo.get('cadeia') or GENESE_LOGS
                 for r in lista:
                     if not isinstance(r, dict):
                         continue
@@ -363,14 +395,43 @@ class Banco:
                     if sem_repetir and chave in vistos:
                         continue
                     vistos.add(chave)
-                    self.c.execute('INSERT INTO logs(ts, quando, usuario, categoria, evento, registro) VALUES(?,?,?,?,?,?)',
-                                   (r.get('ts'), r.get('q'), r.get('u'), r.get('cat'), r.get('ev'), json.dumps(r, ensure_ascii=False)))
+                    reg = json.dumps(r, ensure_ascii=False)
+                    cur = self.c.execute('INSERT INTO logs(ts, quando, usuario, categoria, evento, registro) VALUES(?,?,?,?,?,?)',
+                                         (r.get('ts'), r.get('q'), r.get('u'), r.get('cat'), r.get('ev'), reg))
+                    ant = selo_log(ant, cur.lastrowid, reg)
+                    self.c.execute('UPDATE logs SET cadeia=? WHERE id=?', (ant, cur.lastrowid))
+                    selo['n'] = int(selo.get('n') or 0) + 1; selo['id'] = cur.lastrowid
                     n += 1
+                if n:
+                    selo.update(cadeia=ant, em=datetime.datetime.now().isoformat(timespec='seconds'))
+                    self.c.execute('INSERT OR REPLACE INTO meta(chave, valor) VALUES(?,?)', ('__logsSelo', json.dumps(selo)))
                 self.c.execute('COMMIT')
                 return n
             except Exception:
                 self.c.execute('ROLLBACK')
                 raise
+
+    def conferir_logs(self):
+        """refaz a corrente inteira: acha linha alterada, apagada, inserida por fora ou sem selo"""
+        with self.trava:
+            selo = self.meta_interna('logsSelo') or {}
+            ant, n, erro = GENESE_LOGS, 0, None
+            for ident, quando, evento, reg, cad in self.c.execute('SELECT id, quando, evento, registro, cadeia FROM logs ORDER BY id'):
+                n += 1
+                if erro:
+                    continue
+                esp = selo_log(ant, ident, reg)
+                if cad != esp:
+                    erro = {'id': ident, 'quando': quando, 'evento': evento,
+                            'tipo': 'sem selo (gravada por fora do sistema)' if not cad else 'alterada, ou uma linha antes dela foi apagada'}
+                ant = esp
+            if not erro and selo:
+                if n < int(selo.get('n') or 0):
+                    erro = {'id': selo.get('id'), 'tipo': '%d linha(s) apagada(s) no fim do registro' % (int(selo.get('n') or 0) - n)}
+                elif n > int(selo.get('n') or 0) or ant != selo.get('cadeia'):
+                    erro = {'id': None, 'tipo': 'o selo guardado não confere com o registro'}
+            return {'ok': not erro, 'n': n, 'selo': (selo.get('cadeia') or '')[:12].upper(), 'seladoEm': selo.get('seladoEm'), 'antigos': selo.get('antigos', 0), 'erro': erro,
+                    'conferidoEm': datetime.datetime.now().isoformat(timespec='seconds')}
 
     # cópias internas (as 20 últimas)
     def copias(self):
@@ -794,6 +855,10 @@ def resumo_loja(b, quando=None):
         pass
     disco = _shutil.disk_usage(BASE)
     rede = info_rede()
+    try:
+        cl = b.conferir_logs()
+    except Exception as e:
+        cl = {'ok': False, 'n': 0, 'selo': '', 'erro': {'tipo': 'não foi possível conferir: %s' % e}}
     secoes = [
         ('Vendas de hoje', [('Vendas', '%d (%s)' % (len(vh), _moeda(sum(_r(v.get('total')) for v in vh)))), ('No mês', '%d (%s)' % (len(mes), _moeda(sum(_r(v.get('total')) for v in mes))))]
          + [('  ' + k, _moeda(v)) for k, v in sorted(formas.items())] + [('  ' + k, '%d venda(s) · %s' % (a[0], _moeda(a[1]))) for k, a in sorted(vend.items())]
@@ -807,7 +872,8 @@ def resumo_loja(b, quando=None):
         ('Sistema', [('Versão', '%s (servidor %s)' % (versao_de(open(ARQ_SISTEMA, encoding='utf-8').read()) if os.path.exists(ARQ_SISTEMA) else '?', VERSAO_SERVIDOR)),
                      ('Licença', '%s%s · recursos: %s' % ({'ok': 'ativa', 'avaliacao': 'em avaliação', 'bloqueada': 'VENCIDA (modo consulta)'}.get(lic.get('sit'), lic.get('sit')), (' até ' + _dh(lic['fim'])[:10]) if lic.get('fim') else '', ', '.join(lic.get('recursos') or []) or 'nenhum')),
                      ('Venda pelo celular', ('ligada · %d aparelho(s) conectado(s)' % rede.get('sessoes', 0)) if rede.get('ativo') else 'desligada'),
-                     ('Disco livre', '%.1f GB' % (disco.free / 1e9)), ('Erros do servidor hoje', str(len(erros)))]),
+                     ('Disco livre', '%.1f GB' % (disco.free / 1e9)), ('Erros do servidor hoje', str(len(erros))),
+                     ('Registro de atividades', ('íntegro · %d linhas · selo %s' % (cl['n'], cl['selo'])) if cl['ok'] else ('ALTERADO: %s%s' % (cl['erro'].get('tipo'), (' (linha %s)' % cl['erro']['id']) if cl['erro'].get('id') else '')))]),
         ('Atenção (segurança e operações do dia)', [(str(a.get('q', ''))[11:16] + ' ' + str(a.get('u', '')), str(a.get('ev', '')) + (': ' + str(a.get('det', ''))[:120] if a.get('det') else '')) for a in atencao[-25:]] or [('Nada fora do normal', '')]),
     ]
     if erros:
@@ -819,6 +885,7 @@ def resumo_loja(b, quando=None):
     if lic.get('sit') not in ('ok', 'avaliacao'): alertas.append('licença: ' + str(lic.get('sit')))
     if erros: alertas.append('%d erro(s) no servidor' % len(erros))
     if disco.free < 5e9: alertas.append('pouco espaço em disco')
+    if not cl['ok']: alertas.append('registro de atividades alterado')
     assunto = '[%s] Resumo %s %s – %d venda(s) %s%s' % (loja, agora_.strftime('%d/%m'), agora_.strftime('%H:%M'), len(vh), _moeda(sum(_r(v.get('total')) for v in vh)), (' · ATENÇÃO: ' + '; '.join(alertas)) if alertas else '')
     esc = _html.escape
     linhas_html = ''.join('<h3 style="margin:18px 0 6px;font-size:15px;color:#16213a">%s</h3><table style="border-collapse:collapse;width:100%%;font-size:13px">%s</table>' % (esc(t), ''.join(
@@ -1164,6 +1231,8 @@ class Atendente(BaseHTTPRequestHandler):
                 return self._json(200, f) if f else self._erro(404, 'foto não encontrada')
             if caminho == '/api/logs':
                 return self._json(200, b.logs())
+            if caminho == '/api/logs/conferir':
+                return self._json(200, b.conferir_logs())
             if caminho == '/api/copias':
                 return self._json(200, b.copias())
             return self._erro(404, 'não encontrado')
@@ -1863,6 +1932,11 @@ def servir():
         log('porta %d ocupada; servidor não iniciado (já está rodando?)' % PORTA)
         return False
     BANCO_ATIVO = Banco(BANCO)
+    try:
+        _cl = BANCO_ATIVO.conferir_logs()
+        log('registro de atividades: ' + ('íntegro, %d linhas, selo %s' % (_cl['n'], _cl['selo']) if _cl['ok'] else 'ALTERADO - %s' % _cl['erro']))
+    except Exception as e:
+        log('registro de atividades: erro ao conferir: %s' % e)
     threading.Thread(target=laco_copias, args=(BANCO_ATIVO,), daemon=True).start()
     threading.Thread(target=laco_email, args=(BANCO_ATIVO,), daemon=True).start()
     if BANCO_ATIVO.meta_interna('rede') and recurso_liberado('celular'):

@@ -1,21 +1,18 @@
 {
- "versao": "2026.11.26-01",
- "publicadoEm": "27/11/2026 08:05",
+ "versao": "2026.11.27-01",
+ "publicadoEm": "27/11/2026 08:29",
  "arquivo": "Controle_Estoque_Loja.html",
- "sha256": "be0c9707e507cce52f4f778349996d35ce05c54199ff541a06ce19c59068a38f",
- "tamanho": 850610,
- "assinatura": "gBWYmiMHaCJ9SrFsYcL+huSoF4FdlWQrFDBRMfezX87B/cKFxlge04QmQCxHX+4NnM48a5+uea7jgasUZ8uqjv3DAmFZ3EfBG8DciCBj/qkPr+IRoRrXDpN7ALNBqv1RBEIpC6PygZJEFAj/iyrRvsgprNCnmSm3oXS2i5GHza+c/kVizekcf8XGzrSoaKovZ1iw3TY0EoQ8dGb8lZQApoZZl+4cy6MG90Kks2nbmbFQnLJc/PPU+hdnUAqGtv1ZqE2/JKWsFGrDBUPdZ+9qCQVn4RL2Gpud0zPdnv2MOv9C+x3UaO+WsOSTwXsWqZIxgoJuwncRvX87kUkQytdVtsbxHyTx0mZZpdU3cygSCj7k0G/INgeZPijF2xqDsojRulNFi1HDIdf5yfO6U1FQYOqXhL4kQqv0z1s0hSlHACV5Ez8/h9qSYf7TYXeifCAtN1sssTg5GxloAmrFLoAFhVDqfB5A8KPTmKdU/ytNRuPee73U/tM7+u8mIkPyQ+Pg",
+ "sha256": "4f572758f2f1c4b6dd9f780cd744083d6fcc190dbd8299119ea0b56b5a47f651",
+ "tamanho": 855186,
+ "assinatura": "n239Tt7qNyjFKpzXs2+izX3XiN19821B4p2oNc/X28K+5U060bcd8X4IFaVQepM1nFsFEcdpVoNeAMcarVedPBW8bUks4ZyFL0TBoWsqxtMjYQrErKCahR9acRPIyK65/2nViSc4y2Z85Cp01FgmttQwq/M8/snwBz7T/+3G6/FQ/IwXeyy3ySvbVy4eRGNTgOfEThW9c6owvSCvvkBms0UFM4VLqMyEm5xVVWMIcKJV85Wh5930axr/jHe/jYsSc+PxJ/vAG6FTKsDx3dvwGy55lPE3biEXOcg46NkF4UZeEP7i3PJdYMR58HPDLEshEgcLRtwwIwppFMAJbXCafbcz4kzqG6BNs0o09sJxQcdcMgo1mnyZ97oLRm7oX+dkDfxtIVa2Og2di32l90sj2gv7Ro5dPVed+1+A1jiru5+Jz43lPlXj0kDbzbuknesOsRyfF2ZzM0QOwN3rBxkq5lzmtV8Akrf5vrU6KwcQ7Glb/3+fVRB47qOY6fn4Pg14",
  "novidades": [
-  "Usuárias / usuários: botões Bloquear e Desbloquear na lista, com motivo (ex.: \"saiu da loja\"). Usuário bloqueado não entra (nem pelo celular), sai da lista de vendedores e, se estiver usando o sistema, sai em até 15 segundos. Vendas, comissões e histórico continuam nos relatórios.",
-  "A lista avisa \"Sem acesso há N dias\" (30 ou mais) para lembrar de bloquear quem não trabalha mais na loja.",
-  "O login (usuário) agora pode ser alterado em Editar / senha: a pessoa entra com o login novo e a mesma senha. A troca fica no registro de atividades.",
-  "Backup criptografado: além da senha do backup da loja, cada arquivo novo também pode ser aberto pelo suporte da P.A.S com a chave de recuperação (um arquivo que fica só com a P.A.S). Se a loja esquecer a senha do backup, o suporte consegue restaurar. Backups gravados antes desta versão continuam abrindo só com a senha."
+  "Registro de atividades à prova de alteração: cada linha do Histórico de logs leva um selo calculado a partir da anterior. Se alguém alterar ou apagar uma linha direto no banco de dados, aparece um aviso vermelho no Histórico de logs, em Configurações → Segurança e no e-mail de monitoramento (com a linha exata). As linhas que já existiam foram seladas nesta atualização."
  ],
  "servidor": {
-  "versao": "2026.11.26-01",
+  "versao": "2026.11.27-01",
   "arquivo": "servidor.py",
-  "sha256": "288d71f7ed3fb111d0422ffd07eb211ccd7f2ee8dc2bad8e6e7fecdfed38283a",
-  "assinatura": "mZenSFr82r8swTUe7GBqmhO8iIaekS0+nG6M6DjvlsYNEzuR7BunO90U0NbPWvzf8H01LVRsDK7P5vVOx+i2Dtxl4BkPh5YwdaVit8/YU3PWTW1nkvUL/Gk5qCPGp9uO5xevDH5b5oFj3r7/4pW4jp+MHZzrzVKj1Imw8i36TwK10CDVYzUDlCqEAV3a7MB2dtIctMp6gnVFbxHDQ1aMh/bmKkX1L0x6i9nZgZyV2a2QXEMXm/g28wE1oERCKBerPzbTa2b4I/D8pt1m7IPvvP+7///Z26Tyd9RzlChMMaPlhkIf43IPMxvY1Ph/SKJ3szjLye4I1qQu66tlfreE7kheMYzj0W4j8x45b1nt+k7cFYYNee/KLoLye+1/bZ/rR9UE2seRTV7jsCmhHynrBA3LITGg4cicVjEPudmi20XKWOxig7ca7E8Q9gfhKKjWzimkxfeJYKU2AUqzQ4Q+1xH6NXVHh3x3fcOt0aPZIcahIX3pHiv15xccKb7f0rsR",
-  "tamanho": 102050
+  "sha256": "557df8f667818c4137059d8374df3d507acd3063237819d32c057872d506068a",
+  "assinatura": "C0KxRhWoGgel7ctWZNYqQl5T6B1ljD8+aFD08sFEafZo9k5fzkC1Iu3Od2HKR0G9ON2Qmdcl8I4pUjIAbuhu0d9EwQ4nYrkRcn+8m5KENHuZz3r0sz5pS5sCLxJYvPPL44ctlUBFQ9Lci15JfmiWn39MJrb2YYGcgSgujwRUWBcPB1qUS4yn53if/JeTDjKG4pWHgT5FONnuE9qXpLEXwZegO8il5LmI3BfAfyuT4l0dgGUPzJzl11UcEq1jMTgzmU26gEeBjeIqTCZ/CXuLZZKFi3JdOdT+VXUwC8BotgPyLAd/BYLRb6Do9FyjOeEhS1SV9RvGgm23Fe8m509BwX8TVuugwsDERYhrhiWv+xhJVjjH3RlFT1WiyxigieATWnLt1puctOPm2FdqE+/98ZlBKha8NdrjFzzEhVreh4mrQKmMRuCzx0lFWCUiYjDtx6QsB7kr9JwaHIrls5wMQTzdvszJjstl6/blgFs/B0nX0S/svBOfChmm5M1PDlBd",
+  "tamanho": 106599
  }
 }

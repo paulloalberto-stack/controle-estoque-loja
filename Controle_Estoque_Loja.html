@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'self' http://127.0.0.1:8787 https://viacep.com.br https://brasilapi.com.br https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'">
-<meta name="versao-sistema" content="2026.11.26-01">
+<meta name="versao-sistema" content="2026.11.27-01">
 <meta name="atualizacao-url" content="https://raw.githubusercontent.com/paulloalberto-stack/controle-estoque-loja/main">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" id="favicon" href="data:,">
@@ -538,6 +538,8 @@ input[data-maiusc]::placeholder{text-transform:none}
 .tp-linha{display:grid;grid-template-columns:1.3fr .55fr 2.2fr 1.3fr .8fr .6fr;gap:8px;align-items:center;margin-bottom:6px}.tp-cab{font-size:11px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
 @media (max-width:900px){.tp-linha{grid-template-columns:1fr 1fr}.tp-cab{display:none}}
 .alerta-lic-erro{background:#fff1ec;border-color:#f6c6b4;color:#7a2810}
+.alerta-ok{background:#eefbf2;border-color:#b5e3c4;color:#14532d}
+.alerta-erro{background:#fff1ec;border-color:#f6c6b4;color:#7a2810}
 .ic-prev{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;padding:10px;border:1px dashed var(--line);border-radius:10px;background:repeating-conic-gradient(#f1f2f4 0 25%,#fff 0 50%) 0 0/16px 16px}.ic-prev>span:not(.mut){display:flex;flex-direction:column;align-items:center;gap:4px}.ic-prev small{color:var(--mut);font-size:11px}.ic-prev img{image-rendering:auto}
 .aj-busca label{display:block;font-weight:700}.aj-busca input{margin-top:6px;font-size:15px;padding:10px 12px}
 .aj-mapa{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px}.aj-tela{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:12px}.aj-tela>div:nth-child(2){flex:1}.aj-tela p{margin:4px 0 0;color:var(--mut);font-size:13px}
@@ -4823,6 +4825,7 @@ function secaoSeguranca() {
       ${item(diasBk <= 1, 'Backup recente', ub ? `Último arquivo de backup: ${fmtDH(ub)}.` : 'Nenhum arquivo de backup feito.')}
       ${item(c.ativo ? true : false, 'Backup criptografado', c.ativo ? 'Os arquivos de backup só abrem com a senha do backup.' : 'Os arquivos de backup podem ser lidos por quem tiver o arquivo (pen drive perdido, nuvem invadida).')}
       <div id="sg-arm">${item(null, 'Banco de dados', 'Verificando…')}</div>
+      ${MODO_SERVIDOR ? `<div id="sg-logs">${item(null, 'Registro de atividades à prova de alteração', 'Conferindo o selo de cada linha…')}</div>` : ''}
       ${item(true, 'Proteção contra conteúdo da internet', 'O sistema só conversa com os sites de CEP (ViaCEP e BrasilAPI); qualquer outro script ou endereço é bloqueado.')}
     </div>
     <div class="acoes" style="justify-content:flex-start;margin-top:12px"><button class="btn" data-act="conferirDados">Conferir os dados agora</button></div></section>
@@ -4852,6 +4855,7 @@ async function infoArmazenamento() {
   let tamFotos = 0, nFotos = 0; try { const f = await fotosTodas(); for (const k in f) { nFotos++; tamFotos += f[k].img.length + f[k].mini.length; } } catch (e) { }
   const ok = idbOk && !dbAlerta;
   el.outerHTML = `<div class="sg-item ${ok ? 'ok' : 'mal'}"><span class="sg-ic">${ok ? '✓' : '!'}</span><div><b>Banco de dados</b><small>${idbOk ? 'Banco interno (IndexedDB) com conferência de integridade a cada gravação e cópia da gravação anterior' : 'Banco interno indisponível: gravando só na área simples do navegador'}${lsCheio ? '; a cópia espelho do navegador está cheia (normal com muitos dados)' : ''}. Dados: ${mb(tam)}${nFotos ? ` · fotos: ${nFotos} (${mb(tamFotos)})` : ''}${est && est.quota ? ` · espaço disponível: ${mb(est.quota)}` : ''}${pers ? ' · protegido contra limpeza automática do navegador' : ''}.${dbAlerta ? ' Aviso: ' + esc(dbAlerta) : ''}</small></div></div>`;
+  const sl = $('#sg-logs'); if (sl) { const r = await conferirIntegridade(); const s2 = $('#sg-logs'); if (s2) s2.innerHTML = `<div class="sg-item ${r ? (r.ok ? 'ok' : 'mal') : 'at'}"><span class="sg-ic">${r ? (r.ok ? '✓' : '!') : '–'}</span><div><b>Registro de atividades à prova de alteração</b><small>${r ? textoIntegridade(r) : 'Não foi possível conferir agora.'}</small></div></div>`; }
   const ch = $('#sg-chave'); if (ch) { const k = await kvLer('chaveBackup').catch(() => null); ch.innerHTML = k ? '<span class="ok">A senha do backup está guardada neste computador: os backups automáticos saem criptografados.</span>' : '<span class="err">A senha do backup ainda não foi digitada neste computador: os arquivos de backup ficam parados até digitar.</span>'; }
 }
 
@@ -4860,6 +4864,7 @@ async function infoArmazenamento() {
    registra a atualização e mostra as novidades ao administrador. Uma cópia ANTIGA do sistema não grava sobre dados mais novos sem confirmação. */
 const VERSAO_APP = (document.querySelector('meta[name="versao-sistema"]') || {}).content || '0';
 const NOVIDADES = [
+  { v: '2026.11.27-01', itens: ['Registro de atividades à prova de alteração: cada linha do Histórico de logs leva um selo calculado a partir da anterior. Se alguém alterar ou apagar uma linha direto no banco de dados, aparece um aviso vermelho no Histórico de logs, em Configurações → Segurança e no e-mail de monitoramento (com a linha exata). As linhas que já existiam foram seladas nesta atualização.'] },
   { v: '2026.11.26-01', itens: ['Usuárias / usuários: botões Bloquear e Desbloquear na lista, com motivo (ex.: "saiu da loja"). Usuário bloqueado não entra (nem pelo celular), sai da lista de vendedores e, se estiver usando o sistema, sai em até 15 segundos. Vendas, comissões e histórico continuam nos relatórios.', 'A lista avisa "Sem acesso há N dias" (30 ou mais) para lembrar de bloquear quem não trabalha mais na loja.', 'O login (usuário) agora pode ser alterado em Editar / senha: a pessoa entra com o login novo e a mesma senha. A troca fica no registro de atividades.', 'Backup criptografado: além da senha do backup da loja, cada arquivo novo também pode ser aberto pelo suporte da P.A.S com a chave de recuperação (um arquivo que fica só com a P.A.S). Se a loja esquecer a senha do backup, o suporte consegue restaurar. Backups gravados antes desta versão continuam abrindo só com a senha.'] },
   { v: '2026.11.23-01', itens: ['Devolução ao cliente: na troca/devolução, ao escolher devolver o valor, o sistema pergunta se foi em Dinheiro ou Pix; no cancelamento de venda, dá para informar se o valor voltou em dinheiro ou Pix. O caixa desconta da gaveta (dinheiro) ou do Pix, e o comprovante mostra a forma.', 'Trocas e Vendas realizadas: buscar a venda pela etiqueta, descrição do produto ou nome do cliente, não só pelo número do recibo.', 'Vale-troca não pode mais ser excluído/estornado: ele só baixa quando o cliente usa. Só cashback e presente de aniversário (dados pela loja) continuam podendo ser estornados.'] },
   { v: '2026.11.18-02', itens: ['Etiquetas: novo formato fixo "Impressora de etiquetas – 30 × 50 mm" (o mesmo que a Bali usa na C3Tech: 30 de largura × 50 de altura, Normal, sem ajuste). O giro e o ajuste fino agora ficam guardados por formato.'] },
@@ -5432,7 +5437,7 @@ const AJUDA_MAPA = [
   ['metas', 'todos', 'Metas do mês por vendedor, com faixas de bônus, ranking, ritmo e dia a dia (recurso Premium).'],
   ['relatorios', 'adm', 'Vendas do período por vendedor, forma de pagamento, tipo e marca, e estoque por tipo e tamanho (sintético ou analítico, em PDF ou Excel).'],
   ['usuarios', 'adm', 'Cadastro de vendedores e administradores: perfil, login, senha e regra de comissão. Bloquear / Desbloquear quem saiu da loja (o histórico continua) e trocar o login.'],
-  ['logs', 'adm', 'Histórico de logs: quem fez o quê e quando no sistema.'],
+  ['logs', 'adm', 'Histórico de logs: quem fez o quê e quando no sistema. No topo, a conferência do selo: verde = nenhuma linha alterada ou apagada; vermelho = alguém mexeu direto no banco de dados.'],
   ['premium', 'adm', 'Recursos Premium: o que a licença libera (celular, taxas, inventário, promoções, cashback, metas) e onde configurar cada um.'],
   ['config', 'adm', 'Configurações: empresa e logo, recibos e impressão (vias, Pix), aparência, vendas e estoque, segurança, sobre e atualização, licença, backup e dados (com backup na nuvem). O master vê também o E-mail de monitoramento.'],
   ['atualizacao', 'master', 'Atualização do sistema pela internet: verificar, baixar, instalar com a senha do master e confirmar.'],
@@ -5615,6 +5620,7 @@ const AJUDA_PERGUNTAS = [
   { p: 'Devolução e troca voltam para onde?', quem: 'todos', r: 'Para as Araras. Se a peça for guardada lá atrás, faça a transferência Araras → Estoque.' },
   { p: 'Esqueci a minha senha. E agora?', quem: 'todos', r: 'Peça a um administrador: Usuárias / usuários → Editar / senha → digite uma senha nova e salve. No próximo acesso você define a sua.' },
   { p: 'Apareceu que o meu usuário está bloqueado.', quem: 'todos', r: 'Depois de várias senhas erradas seguidas, o usuário fica bloqueado por alguns minutos. Espere ou peça ao administrador: Usuárias / usuários → Editar / senha → Salvar libera na hora. Se a mensagem for "Usuário desativado", o administrador bloqueou o seu usuário: só ele desbloqueia.' },
+  { p: 'O histórico de logs pode ser apagado ou alterado?', quem: 'adm', r: 'Pelo sistema, não. Cada linha do Histórico de logs leva um selo calculado a partir da anterior. Se alguém abrir o banco de dados por fora e alterar, apagar ou incluir uma linha, a corrente quebra e aparece um aviso vermelho no topo do Histórico de logs, em Configurações → Segurança e no e-mail de monitoramento, dizendo qual linha. Se aparecer, não apague nada e chame o suporte da P.A.S.' },
   { p: 'Uma pessoa saiu da loja. Apago o usuário dela?', quem: 'adm', r: 'Não apague: em Usuárias / usuários clique em <b>Bloquear</b> na linha dela e escreva o motivo (ex.: "saiu da loja"). Ela não entra mais (nem pelo celular) e sai da lista de vendedores, mas as vendas, comissões e metas dela continuam nos relatórios. Se voltar, clique em <b>Desbloquear</b>. A lista avisa "Sem acesso há N dias" para quem não entra há 30 dias ou mais.' },
   { p: 'Como troco o login (usuário) de alguém?', quem: 'adm', r: 'Usuárias / usuários → <b>Editar / senha</b> → mude o campo <b>Usuário (login)</b> → Salvar. Use de 3 a 30 letras sem acento, números, ponto, hífen ou sublinhado (sem espaço). A senha continua a mesma e o histórico fica com a pessoa. A troca aparece no registro de atividades.' },
   { p: 'Esqueci a senha do backup. Perdi meus backups?', quem: 'adm', r: 'Os backups gravados a partir da versão 2026.11.26 também podem ser abertos pelo suporte da P.A.S, que guarda a <b>chave de recuperação</b>. Chame o suporte: ele restaura o backup e você cadastra uma senha nova em Configurações → Segurança (desligar e ligar a criptografia de novo). Backups mais antigos que essa versão só abrem com a senha.' },
@@ -6155,8 +6161,9 @@ Object.keys(ACOES_LOG).filter(k => ['Vendas', 'Condicionais', 'Trocas', 'Cliente
 const CATS_LOG = ['Acesso', 'Vendas', 'Condicionais', 'Trocas', 'Clientes', 'Estoque', 'Financeiro', 'Comissões', 'Usuários', 'Configurações', 'Backup e dados', 'Documentos', 'Consultas', 'Navegação', 'Sistema', 'Outros'];
 function logs() {
   const f = filtros.log; if (!f.de) { f.de = somaDias(-6); f.ate = hoje(); }
-  setTimeout(carregarLogs);
+  setTimeout(carregarLogs); setTimeout(mostrarIntegridade);
   return `${cabTela('Histórico de logs')}
+  <div id="lg-integ"></div>
   <section class="card"><div class="filtros">
     <label>De<input type="date" data-filtro="log.de" value="${f.de}"></label><label>Até<input type="date" data-filtro="log.ate" value="${f.ate}"></label>
     <label>Usuário<select data-filtro="log.u" id="lg-filtro-u"><option value="">Todos</option></select></label>
@@ -6165,7 +6172,7 @@ function logs() {
     <label class="lg">Buscar<input data-filtro="log.busca" value="${esc(f.busca)}" placeholder="venda nº, cliente, produto, valor…"></label>
     <span style="flex:1"></span><button class="btn" data-act="logCsv">Exportar CSV</button><button class="btn" data-act="logXlsx">Excel</button></div>
     <div id="tb-log"><p class="mut">Carregando…</p></div>
-    <p class="mut">Tudo o que cada pessoa faz fica gravado aqui, neste computador, e vai junto no arquivo de backup. Ninguém consegue apagar o histórico pelo sistema.</p></section>`;
+    <p class="mut">Tudo o que cada pessoa faz fica gravado aqui, neste computador, e vai junto no arquivo de backup. Ninguém consegue apagar o histórico pelo sistema, e cada linha leva um selo calculado a partir da anterior: se alguém alterar ou apagar uma linha direto no banco de dados, o aviso vermelho aparece aqui, em Configurações → Segurança e no e-mail de monitoramento.</p></section>`;
 }
 function logsFiltrados() {
   const f = filtros.log, b = (f.busca || '').toLowerCase();
@@ -6177,6 +6184,25 @@ function logsFiltrados() {
     if (b && [l.u, l.cat, l.ev, l.det, l.tela].join(' ').toLowerCase().indexOf(b) < 0) return false;
     return true;
   }).sort((a, b2) => b2.ts - a.ts);
+}
+// conferência da corrente de selos do registro de atividades (feita pelo servidor)
+let integLogs = null;
+async function conferirIntegridade() {
+  if (!MODO_SERVIDOR || MODO_REDE) return null;
+  try { integLogs = await api('logs/conferir'); } catch (e) { integLogs = null; }
+  return integLogs;
+}
+function textoIntegridade(r) {
+  if (!r) return '';
+  if (r.ok) return `Registro íntegro: ${fmtN(r.n)} atividade(s) conferida(s), nenhuma alterada ou apagada. Selo atual <b>${esc(r.selo)}</b>.${r.seladoEm ? ` Selado desde ${fmtDH(r.seladoEm)}${r.antigos ? ' (as ' + fmtN(r.antigos) + ' linhas anteriores foram seladas nesse dia)' : ''}.` : ''}`;
+  const e = r.erro || {};
+  return `<b>ATENÇÃO: o registro de atividades foi mexido por fora do sistema.</b> ${esc(e.tipo || '')}${e.id ? ` — linha ${esc(e.id)}${e.quando ? ' (' + fmtDH(e.quando) + (e.evento ? ' · ' + esc(e.evento) : '') + ')' : ''}` : ''}. Ninguém deveria conseguir isso pelo sistema: chame o suporte da P.A.S e não apague nada.`;
+}
+async function mostrarIntegridade() {
+  const el = $('#lg-integ'); if (!el) return;
+  if (!MODO_SERVIDOR) { el.innerHTML = ''; return; }
+  const r = await conferirIntegridade(); if (!$('#lg-integ')) return;
+  $('#lg-integ').innerHTML = r ? `<div class="alerta ${r.ok ? 'alerta-ok' : 'alerta-erro'}" style="margin-bottom:10px">${textoIntegridade(r)}</div>` : '';
 }
 async function carregarLogs() {
   if (!$('#tb-log')) return;
@@ -7096,7 +7122,8 @@ const MANUAL = [
       <tr><td><b>Master (suporte)</b></td><td>Tudo do administrador + instalar atualizações, este manual, cadastrar outros masters. Não aparece como vendedor nas metas.</td><td>Só o suporte (P.A.S)</td></tr></tbody></table>
     <p class="mn-dica">Regra: nunca entregue a senha do master à loja. Enquanto não existe master, um administrador consegue criar o primeiro; depois disso, só um master cria outro.</p>
     ${mnP('login', 'Tela de entrada (usuário e senha de cada pessoa).')}
-    <p class="mn-dica">Quem sai da loja: <b>Bloquear</b> em Usuárias / usuários (com motivo), nunca apagar — o histórico continua. O bloqueio derruba na hora quem está usando o sistema (até 15 s) e as sessões do celular. O login pode ser trocado em Editar / senha; o registro de atividades guarda o antigo e o novo.</p>` },
+    <p class="mn-dica">Quem sai da loja: <b>Bloquear</b> em Usuárias / usuários (com motivo), nunca apagar — o histórico continua. O bloqueio derruba na hora quem está usando o sistema (até 15 s) e as sessões do celular. O login pode ser trocado em Editar / senha; o registro de atividades guarda o antigo e o novo.</p>
+    <p class="mn-dica">Registro de atividades à prova de alteração (desde 2026.11.27): o servidor grava cada linha do Histórico de logs com um selo SHA-256 da linha anterior (coluna <code>cadeia</code> da tabela <code>logs</code>; último selo em <code>meta.__logsSelo</code>). A conferência refaz a corrente toda e acusa linha alterada, apagada (no meio ou no fim) ou incluída por fora. Limite: quem conhecer o método e recalcular a corrente inteira passa na conferência local; por isso o selo do dia vai no e-mail de monitoramento — compare com os e-mails antigos se houver suspeita.</p>` },
   { id: 'implantacao', t: 'Implantação numa loja nova (passo a passo)', h: `
     <ol class="mn-passos">
       <li><b>Antes de ir:</b> gere a licença da loja (item Licença) com o CNPJ e os recursos contratados; leve o pacote <code>Instalar_Controle_Estoque.zip</code> e um pen drive.</li>
@@ -7188,6 +7215,7 @@ const MANUAL = [
     <h4>Metas</h4><p>Definir metas do mês com até 4 faixas de bônus (vale a maior atingida); dias de loja aberta; lançar bônus ou a diferença em Contas a pagar.</p>${mnP('metas', 'Metas e ranking.')}` },
   { id: 'diagnostico', t: 'Diagnóstico de problemas', h: `
     <table class="tb mn-tb"><thead><tr><th>Sintoma</th><th>Verificar</th><th>Solução</th></tr></thead><tbody>
+      <tr><td>Aviso vermelho "o registro de atividades foi mexido por fora do sistema"</td><td>Histórico de logs (topo) e Segurança mostram a 1ª linha quebrada; <code>dados\\servidor.log</code> anota a conferência a cada vez que o servidor liga; o e-mail de monitoramento traz o selo de cada dia</td><td>Não apagar nada. Copiar a pasta <code>dados</code> inteira (prova), comparar com a cópia diária <code>backups\\loja_AAAA-MM-DD.sqlite</code> do dia anterior para ver o que mudou e conversar com o dono da loja. O selo dos e-mails antigos mostra até quando o registro estava íntegro.</td></tr>
       <tr><td>"O banco de dados não respondeu"</td><td>Servidor parado; <code>dados\\servidor.log</code></td><td>Abrir pelo atalho (religa); reiniciar o PC; mandar o log.</td></tr>
       <tr><td>"Outra janela/computador alterou os mesmos dados"</td><td>Sistema aberto em duas janelas ou dois aparelhos</td><td>O sistema recarrega sozinho; refazer a última ação.</td></tr>
       <tr><td>Recurso Premium sumiu</td><td>Configurações → Licença (situação e recursos)</td><td>Gerar licença com o recurso; conferir o CNPJ.</td></tr>
