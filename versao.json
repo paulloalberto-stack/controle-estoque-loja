@@ -1,25 +1,26 @@
 {
- "versao": "2026.12.09-02",
- "publicadoEm": "09/12/2026 22:24",
+ "versao": "2026.12.10-01",
+ "publicadoEm": "09/12/2026 23:18",
  "arquivo": "Controle_Estoque_Loja.html",
- "sha256": "fe020f682075f6f3a1bcd2c019b283abe726a22c20c85b94fd68db6f5c9ccee5",
- "tamanho": 874808,
- "assinatura": "GJLcnUF2CCtTqvc625vyxZdYVtKnEow+yGyDpwYJQfiUnqEkn7nWPS8ZFMXoFrBDuy/b2yYplXsQvsInMA7KH2VlYXvag+OaF/MvWvUcJTvTZQrjI50StSUgHCZoFGlBMK2T+zUpcWTRFDIs6o/eDN0y7cun8Qp62rioSic/fLrMlcGX/TEBTnjD4ECqSGK+RousiP5PB3Vodcy4r5SNLz7CB6+oVdjp05IDToyLxscD2oegVM9+db092XVze7GnQM/oCOMAtswaiDJsxFRRo2F+xfmn2HXqQMOvxN0hPIguUEGnPawBOk4vqJU4ZlWWrwo/CWizg0z6kFFDH3zRYIwVvGND3R+QqrS6vBq7r2FR1No5w07nge4VANNcV9jdC5yoSIH0TuNfD6hZGrNjzQ6vOyoq6xKgGmVWrEe0BFetLuPwfEZV7BiOG+FmKA6ns7z5VogGyvfrqVlLgq0tPidvoTKJdw1wyTl6PbVW+umpJw6sXDAX4rGZp0SRs1rA",
+ "sha256": "f8169b330c089345cf389a6199a1b06ac63cd23a5be67b9cf7eceaa13329d9b7",
+ "tamanho": 890492,
+ "assinatura": "TMxqI2/9sD3XBALMOs2ie6haZy24S6LIm4ATDV3KaJdCsIhulteHJOLu92LPAx+d8+FaqwXkewPkbBrGw+4GTl1hLIv6Tq7Fo0ltdf0lR0VkC0jc9BZws8hgXVD74i6nUpo5CgWtJxHASuaROdmDsQcFKNlQOTkA9NaZLzsZgX9jLXTfOTl0dDam7rwCnfnqwQIRsyV2Glfy/JLUOmXgiqv26U/z44AcSsqkwonsHGoRTAy2b+HQQkO6M5SddqN5Wgfkuechy7CDTu8OVtCJXEVx/g0zHh8USl+ZEmOAer5K13eHHVOFkxkzqFY2vq4ZbgtoeyumSkrWlexojVIjtRiONz/BV73Ce5odM64vCe/+2bQXXJdrgubo0QnlPpaGtyoPAyw66foIB3HgSXx1iolXkHBClXH/mqgYXiOogS0itVOAR+TBEVco68H2AvwBFxkEZvDhvFFlhVPN9wdYVEYMr6JLDq7Q4BNhN/Fc8pIVeu0h94myIHOWWXDgno87",
  "novidades": [
-  "Campos de dinheiro no estilo da maquininha: os números entram pela direita, sem digitar vírgula (para R$ 1.234,50 digite 123450). Tocar num campo já preenchido seleciona o valor para trocar. No desconto, trocar entre R$ e % refaz o número.",
-  "Venda que já teve troca ou devolução não pode mais ser cancelada inteira (as peças e o dinheiro voltavam em dobro): devolva o restante em Trocas e devoluções.",
-  "Devolução estorna o cashback da venda, na proporção das peças devolvidas. Cashback que já venceu não é descontado de novo (antes ficava negativo em dobro).",
-  "Devolução de venda no crediário abate primeiro as parcelas em aberto. \"Devolver o valor\" em dinheiro/Pix só vai até o que o cliente pagou de fato; a parte paga com vale-troca, cashback ou presente volta como crédito.",
-  "Cancelar no mesmo dia uma venda paga no cartão e devolver em dinheiro agora tira o valor da gaveta no fechamento do caixa.",
-  "Comissão: não deixa fechar um período que cruza outro já fechado do mesmo vendedor (pagava duas vezes).",
-  "Celular: o servidor confere o perfil. O Vendedor só registra vendas, clientes, contagem do inventário e baixa de estoque; não altera preço, custo, vendas antigas nem contas, e não recebe contas a pagar e comissões. Se algo for recusado, o celular avisa e recarrega.",
-  "Comissão sobre o recebido: a devolução que só abateu parcelas do crediário não é descontada de novo. Lista de trocas mostra quanto foi devolvido, virou crédito ou abateu parcelas."
+  "Recibo de venda, termo de condicional e acerto: a via da loja traz o código de cada peça embaixo do nome (na bobina; no A4 o código já fica na coluna). Ajuda a achar a peça numa devolução.",
+  "Vendedor não vê nem digita o custo: na entrada de mercadoria, nas últimas entradas, ao ver uma entrada e na importação do XML o custo fica oculto, e no Painel o estoque aparece só em peças e valor de venda. O custo que vem do XML da nota continua atualizando o produto. Ao atualizar a página com a troca de senha pendente, a troca obrigatória abre de novo.",
+  "Ações de administrador (pagar e estornar contas, configurações, comissão, metas, promoções, cancelar venda, restaurar backup) são conferidas também na hora de gravar, não só escondendo o botão.",
+  "Licença vencida (modo consulta) também bloqueia abrir e movimentar o caixa, comissão, transferências, metas, promoções e inventário. Fechar o caixa continua possível.",
+  "Com \"Exigir caixa aberto\", receber, pagar, devolver ou trocar em dinheiro também pede o caixa aberto. Pagamento em lote em dinheiro agora sai do caixa; recebimento estornado sai da movimentação do caixa.",
+  "Resultado do período não desconta mais a comissão duas vezes. Cashback só sobre a parte paga da venda (o crediário não gera cashback). Valor devolvido no cancelamento não passa do que o cliente pagou.",
+  "Troca de senha obrigatória não fecha com Esc. Pelo celular: usuário bloqueado ou com senha provisória não entra; mudar a senha ou o perfil derruba a sessão do celular; o registro de atividades leva o nome de quem está logado.",
+  "Inventário: a venda feita depois da 1ª leitura de um produto não vira sobra falsa; quantidade acima de 999 é recusada; desfazer leitura fica registrado. Planilha: \"1.000\" é mil e quantidade quebrada é recusada.",
+  "Outras conferências: fechamento de caixa com campo em branco, quantidade 0 na venda, preço que mudou com a promoção antes de finalizar, data de pagamento no futuro, até 48 parcelas, comissão e bônus até 100%, markup do XML entre 1 e 20, falha do backup automático avisada no topo, sair limpa a venda em andamento."
  ],
  "servidor": {
-  "versao": "2026.12.09-02",
+  "versao": "2026.12.10-01",
   "arquivo": "servidor.py",
-  "sha256": "43592c18eadf38ca0b80fd85ed4c0e6f63b5b677bdb87dc1bd15c73178ede6da",
-  "assinatura": "YbaCn9ERnP33rO8P1iVu6Lr/ovse0upQXvdRJk9VGkF2Lssz7dzBIevNxxCA5yDpu9Vhz+0xki0YfEDFEu5mm3+lQ8USMDJSa8o++xZhumXzt/KXpY1V9STwcvMYG3LHf2lIyPITnsFvaGYYGLbdAw1fXyZAp3byLVoNauE/isB+lfUmA/kIFeCGJWwp+t9rDsxFVcXqnDg4lq8ESZnlWHxFT5JyumQVFvci5Jn243O9Xz9d2UATuS1Xh/FRGWexwNA2xGCLTzIiFNG0Za/ic8qN49O7NOCGi+gggxyMdm3Z9sJnjCAUm7Iz6R1bf8Y74H3uvpHIDlKowLtFBXNhTuB8zq14nBAcOeoj75GLMJCHs0yypr0EWPJn+TQfKJJvjPqFUk7ReAILA0y1uO8AtH2D2D2LVR2j6dXURtMcQegH1lEz0K1C9ObhL3L080iLJz8sAhb6Lsg8ZZJIcVuYKkVpEgGOLFOnpLIskdJQiUXCSn4PBV+rqFOjnjtEYMQk",
-  "tamanho": 115228
+  "sha256": "56818b8506ff6484de55906335cfd0a845ae7590d890aa1cbc0b8534fb6940c2",
+  "assinatura": "Tsw2MlO/nDSvTA1tZnTVzrLTS59SqwTKYb+eEEvL54Tc8mKoHCjWd+CJFhXYqqNe9e+iKxq+QH1Pg+9z9KcR/tsGuLdFT01LPDUF5JZJ4uf9omJliRvqlGFv0eaqXRwTF6PSvkyTISGYQT7nlabCCip1zfuCj5Qmlw+H2ZtJkRl/UuVL5IoWeRUNz/kZcJo6rE49PcHfeEnLBvQxVCdL9kYcIk0lFDlAeDdi/3l8EFi8GibLGcEinsDypBOV/ooMPlNHR0R+C0W/IePnr4ja2TORmrQ6MHRHrL6IStsFC1kxhfWWLAGA7m3JiGqa4DSKqSRtcjw7CotGpDxP0V/S3gBvkUI+d0WUeq0avNVURI1LKgbsPYjX4+0RjBzi2pMqrLU40lS9xHM/cdrd9LT+ZjmhRoxcVBjCIfw/fP53e+qj5o7iyl5idjyb/iaDJ5+QoCxVaBE57//hfduN/6DtvlIE8R77d7+X8ygSan3XEiX7plE/rJEu+ddIahi8Juyp",
+  "tamanho": 117809
  }
 }

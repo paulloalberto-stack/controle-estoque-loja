@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'self' http://127.0.0.1:8787 https://viacep.com.br https://brasilapi.com.br https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'">
-<meta name="versao-sistema" content="2026.12.09-02">
+<meta name="versao-sistema" content="2026.12.10-01">
 <meta name="atualizacao-url" content="https://raw.githubusercontent.com/paulloalberto-stack/controle-estoque-loja/main">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" id="favicon" href="data:,">
@@ -181,6 +181,7 @@ label.chk input{width:auto}
 .papel-80 .doc-loja,.papel-58 .doc-loja{font-size:15px}
 .papel-80 .dados,.papel-58 .dados{grid-template-columns:1fr}
 .papel-80 .c-cod,.papel-80 .c-marca,.papel-58 .c-cod,.papel-58 .c-marca,.papel-58 .c-un{display:none}
+.cod-via{display:none}.papel-80 .cod-via,.papel-58 .cod-via{display:inline}
 .papel-80 th,.papel-80 td,.papel-58 th,.papel-58 td{font-size:10px;padding:2px 3px;border-left:0;border-right:0}
 .papel-80 .assin,.papel-58 .assin{flex-direction:column;gap:34px;margin-top:34px}
 .papel-80 .doc-rod,.papel-58 .doc-rod{flex-direction:column;align-items:center;text-align:center}
@@ -1237,7 +1238,7 @@ function telaLogin() {
     $('#l-corpo').innerHTML = `
       <label>Nome<input id="lg-nome" autofocus></label>
       <label>Usuário (login)<input id="lg-user" autocomplete="username"></label>
-      <label>Senha (mínimo 4 caracteres)<input id="lg-senha" type="password" autocomplete="new-password"></label>
+      <label>Senha (mínimo 6 caracteres, com letras e números)<input id="lg-senha" type="password" autocomplete="new-password"></label>
       <label>Repita a senha<input id="lg-senha2" type="password" autocomplete="new-password" data-enter="criarAdmin"></label>
       <button class="btn pri" data-act="criarAdmin">Criar administrador</button>
       <div class="l-ou"><span>ou</span></div>
@@ -1358,7 +1359,7 @@ function tabelaCarrinho(tipo) {
   const ent = tipo === 'entrada';
   return `<div class="tabw"><table class="tb"><thead><tr><th>Código</th><th>Produto</th><th>Marca</th><th>Tam.</th><th class="n">Estoque</th><th class="n">Qtd</th><th class="n">${ent ? 'Custo unit.' : 'Preço unit.'}</th><th class="n">Total</th><th></th></tr></thead><tbody>${c.map((it, i) => {
     const p = prod(it.prod);
-    return `<tr><td><span class="cod-foto">${miniHTML(p)}${esc(p.codigo)}</span></td><td>${esc(nomeProd(p))}${tipo !== 'entrada' && promoDe(p) ? ` <span class="tag ok">promoção −${fmtDec(promoDe(p).pct)}%</span>` : ''}${p.cor ? ' <span class="mut">' + esc(p.cor) + '</span>' : ''}</td><td>${esc(p.marca)}</td><td>${esc(p.tamanho)}</td><td class="n">${p.estoque}</td><td class="n"><input class="qtd" type="number" min="1" step="1" value="${it.qtd}" data-cart="${tipo}" data-i="${i}" data-campo="qtd"></td><td class="n">${ent ? `<input class="val" value="${fmtDec(it.valor)}" data-cart="${tipo}" data-i="${i}" data-campo="valor">` : fmtR(it.valor)}</td><td class="n" id="lt-${tipo}-${i}">${fmtR(it.qtd * it.valor)}</td><td><button class="lnk perigo" data-act="tirarItem" data-tipo="${tipo}" data-i="${i}">remover</button></td></tr>`;
+    return `<tr><td><span class="cod-foto">${miniHTML(p)}${esc(p.codigo)}</span></td><td>${esc(nomeProd(p))}${tipo !== 'entrada' && promoDe(p) ? ` <span class="tag ok">promoção −${fmtDec(promoDe(p).pct)}%</span>` : ''}${p.cor ? ' <span class="mut">' + esc(p.cor) + '</span>' : ''}</td><td>${esc(p.marca)}</td><td>${esc(p.tamanho)}</td><td class="n">${p.estoque}</td><td class="n"><input class="qtd" type="number" min="1" step="1" value="${it.qtd}" data-cart="${tipo}" data-i="${i}" data-campo="qtd"></td><td class="n">${ent ? (adm() ? `<input class="val" value="${fmtDec(it.valor)}" data-cart="${tipo}" data-i="${i}" data-campo="valor">` : '—') : fmtR(it.valor)}</td><td class="n" id="lt-${tipo}-${i}">${ent && !adm() ? '—' : fmtR(it.qtd * it.valor)}</td><td><button class="lnk perigo" data-act="tirarItem" data-tipo="${tipo}" data-i="${i}">remover</button></td></tr>`;
   }).join('')}</tbody></table></div>`;
 }
 function calcDesconto(sub, desc, tipo) { const d = tipo === 'P' ? sub * num(desc) / 100 : num(desc); return r2(Math.min(Math.max(d, 0), sub)); }
@@ -1366,13 +1367,15 @@ function totais(tipo) {
   const el = $('#t-tot-' + tipo); if (!el) return;
   const c = carrinho[tipo];
   const sub = r2(c.reduce((s, i) => s + i.qtd * i.valor, 0)), pecas = c.reduce((s, i) => s + i.qtd, 0);
-  c.forEach((it, i) => { const td = $(`#lt-${tipo}-${i}`); if (td) td.textContent = fmtR(it.qtd * it.valor); });
+  const oculto = tipo === 'entrada' && !adm();   // custo só para o administrador
+  c.forEach((it, i) => { const td = $(`#lt-${tipo}-${i}`); if (td) td.textContent = oculto ? '—' : fmtR(it.qtd * it.valor); });
   const sb = $('#t-sub-' + tipo); if (sb) sb.textContent = fmtR(sub);
   const pc = $('#t-pc-' + tipo); if (pc) pc.textContent = fmtN(pecas);
-  el.textContent = fmtR(tipo === 'venda' ? sub - calcDesconto(sub, form.venda.desc, form.venda.desct) : sub);
+  el.textContent = oculto ? '—' : fmtR(tipo === 'venda' ? sub - calcDesconto(sub, form.venda.desc, form.venda.desct) : sub);
   if (tipo === 'venda') resumoPag();
 }
 function conferirEstoque(itens) {
+  if (itens.some(it => !(int(it.qtd) >= 1))) { aviso('Quantidade inválida: cada produto precisa de pelo menos 1 peça.', 'erro'); return false; }
   for (const it of itens) { const p = prod(it.prod); if (it.qtd > p.estoque) { aviso(`Estoque insuficiente: ${nomeCompleto(p)} (disponível: ${p.estoque})`, 'erro'); return false; } }
   return true;
 }
@@ -1471,7 +1474,7 @@ function entradas() {
     <div class="totais"><span>Peças <b id="t-pc-entrada"></b></span><span class="big">Total <b id="t-tot-entrada"></b></span></div>
     <div class="acoes"><button class="btn" data-act="limparCarrinho" data-tipo="entrada">Limpar</button><button class="btn pri" data-act="confirmarEntrada">Confirmar entrada no estoque</button></div>
   </section>
-  <section class="card"><h3>Últimas entradas</h3>${hist.length ? `<div class="tabw"><table class="tb"><thead><tr><th>Nº</th><th>Data</th><th>Fornecedor</th><th>NF</th><th class="n">Peças</th><th class="n">Total</th><th>Usuário</th><th></th></tr></thead><tbody>${hist.map(e => `<tr><td>${nDoc(e.id)}</td><td>${fmtDH(e.data)}</td><td>${esc(e.fornecedor || '—')}</td><td>${esc(e.nf || '—')}</td><td class="n">${e.itens.reduce((s, i) => s + i.qtd, 0)}</td><td class="n">${fmtR(e.total)}</td><td>${esc(e.usuario)}</td><td class="n"><button class="lnk" data-act="verEntrada" data-id="${e.id}">Ver</button><button class="lnk" data-act="etiquetasEntrada" data-id="${e.id}">Etiquetas</button>${adm() ? `<button class="lnk perigo" data-act="excluirEntrada" data-id="${e.id}">Excluir</button>` : ''}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="4">Total · ${hist.length} entrada(s)</td><td class="n">${somar(hist, pecasDe)}</td><td class="n">${fmtR(somar(hist, e => e.total))}</td><td colspan="2"></td></tr></tfoot></table></div>` : '<p class="vazio">Nenhuma entrada registrada.</p>'}</section>`;
+  <section class="card"><h3>Últimas entradas</h3>${hist.length ? `<div class="tabw"><table class="tb"><thead><tr><th>Nº</th><th>Data</th><th>Fornecedor</th><th>NF</th><th class="n">Peças</th><th class="n">Total</th><th>Usuário</th><th></th></tr></thead><tbody>${hist.map(e => `<tr><td>${nDoc(e.id)}</td><td>${fmtDH(e.data)}</td><td>${esc(e.fornecedor || '—')}</td><td>${esc(e.nf || '—')}</td><td class="n">${e.itens.reduce((s, i) => s + i.qtd, 0)}</td><td class="n">${adm() ? fmtR(e.total) : '—'}</td><td>${esc(e.usuario)}</td><td class="n"><button class="lnk" data-act="verEntrada" data-id="${e.id}">Ver</button><button class="lnk" data-act="etiquetasEntrada" data-id="${e.id}">Etiquetas</button>${adm() ? `<button class="lnk perigo" data-act="excluirEntrada" data-id="${e.id}">Excluir</button>` : ''}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="4">Total · ${hist.length} entrada(s)</td><td class="n">${somar(hist, pecasDe)}</td><td class="n">${adm() ? fmtR(somar(hist, e => e.total)) : '—'}</td><td colspan="2"></td></tr></tfoot></table></div>` : '<p class="vazio">Nenhuma entrada registrada.</p>'}</section>`;
 }
 
 function produtos() {
@@ -1744,13 +1747,13 @@ function rodDoc(qr) {
   if (!svg && !c.rodape) return '';
   return `<div class="doc-rod"><div class="doc-msg">${esc(c.rodape).replace(/\n/g, '<br>')}</div>${svg ? `<div class="doc-qr">${svg}<small>${LEGENDA_QR[c.qr] || ''}</small></div>` : ''}</div>`;
 }
-const linhaItem = i => `<td class="c-cod">${esc(i.codigo)}</td><td>${esc(i.nome)}${i.cor ? ' – ' + esc(i.cor) : ''}${i.promo ? `<br><small>Promoção ${esc(i.promo)}: de ${fmtR(i.precoDe)} por ${fmtR(i.preco)}</small>` : ''}</td><td class="c-marca">${esc(i.marca)}</td><td style="text-align:center">${esc(i.tamanho)}</td>`;
+const linhaItem = (i, cod) => `<td class="c-cod">${esc(i.codigo)}</td><td>${esc(i.nome)}${i.cor ? ' – ' + esc(i.cor) : ''}${cod ? `<span class="cod-via"><br><b>Cód. ${esc(i.codigo)}</b></span>` : ''}${i.promo ? `<br><small>Promoção ${esc(i.promo)}: de ${fmtR(i.precoDe)} por ${fmtR(i.preco)}</small>` : ''}</td><td class="c-marca">${esc(i.marca)}</td><td style="text-align:center">${esc(i.tamanho)}</td>`;
 const TH_ITEM = '<th class="c-cod">Código</th><th>Produto</th><th class="c-marca">Marca</th><th>Tam.</th>';
 function reciboHTML(v) {
   return via => `${cabDoc('RECIBO DE VENDA E ENTREGA', v.id, v.data, via)}
   ${v.cancelada ? `<p class="err"><b>VENDA CANCELADA em ${fmtDH(v.canceladaEm)} — ${esc(v.motivo || '')}</b></p>` : ''}
   <div class="dados"><div><b>Cliente:</b> ${esc(v.cliente || 'Consumidor')}</div><div><b>CPF / telefone:</b> ${esc(v.doc || '—')}</div><div><b>Vendedor:</b> ${esc(v.usuario)}</div><div><b>Pagamento:</b> ${esc(v.pagamento)}${v.condicional ? ` · <b>Origem:</b> condicional nº ${nDoc(v.condicional)}` : ''}</div></div>
-  <table><thead><tr>${TH_ITEM}<th>Qtd</th><th>Unitário</th><th>Total</th></tr></thead><tbody>${v.itens.map(i => `<tr>${linhaItem(i)}<td style="text-align:right">${i.qtd}</td><td style="text-align:right">${fmtR(i.preco)}</td><td style="text-align:right">${fmtR(i.qtd * i.preco)}</td></tr>`).join('')}</tbody></table>
+  <table><thead><tr>${TH_ITEM}<th>Qtd</th><th>Unitário</th><th>Total</th></tr></thead><tbody>${v.itens.map(i => `<tr>${linhaItem(i, via && via !== 'VIA DO CLIENTE')}<td style="text-align:right">${i.qtd}</td><td style="text-align:right">${fmtR(i.preco)}</td><td style="text-align:right">${fmtR(i.qtd * i.preco)}</td></tr>`).join('')}</tbody></table>
   <div class="tot">Peças: ${pecasV(v)} · Subtotal: ${fmtR(v.subtotal)}${v.desconto ? ' · Desconto: ' + fmtR(v.desconto) : ''}<br>${credDaVenda(v) ? `Total da compra: ${fmtR(v.total)}<br>(−) Vale-troca usado: ${fmtR(credDaVenda(v))}<br><b>TOTAL A PAGAR: ${fmtR(r2(v.total - credDaVenda(v)))}</b>` : `<b>TOTAL: ${fmtR(v.total)}</b>`}</div>
   <div class="tot">${pagsVenda(v).filter(p => !credDaVenda(v) || p.forma !== CREDITO).map(p => `${esc(p.forma)}: ${fmtR(p.valor)}`).join(' · ') || 'Pago com vale-troca'}${v.troco ? `<br>Dinheiro recebido: ${fmtR(v.dinheiroRecebido)} · <b>Troco: ${fmtR(v.troco)}</b>` : ''}</div>
   ${v.credUsado !== undefined && !v.cancelada ? `<div class="tot">Saldo de vale-troca que ainda fica: <b>${fmtR(v.credSaldo || 0)}</b></div>` : ''}
@@ -1762,7 +1765,7 @@ function termoCondHTML(c) {
   const val = c.itens.reduce((s, i) => s + i.qtd * i.preco, 0);
   return via => `${cabDoc('TERMO DE SAÍDA EM CONDICIONAL', c.id, c.data, via)}
   <div class="dados"><div><b>Cliente:</b> ${esc(c.cliente)}</div><div><b>Telefone:</b> ${esc(c.telefone)}</div><div><b>CPF:</b> ${esc(c.doc || '—')}</div><div><b>Endereço:</b> ${esc(c.endereco || '—')}</div><div><b>Vendedor:</b> ${esc(c.usuario)}</div><div><b>Devolver até:</b> ${fmtDia(c.prazo)}</div></div>
-  <table><thead><tr>${TH_ITEM}<th>Qtd</th><th>Unitário</th><th>Total</th></tr></thead><tbody>${c.itens.map(i => `<tr>${linhaItem(i)}<td style="text-align:right">${i.qtd}</td><td style="text-align:right">${fmtR(i.preco)}</td><td style="text-align:right">${fmtR(i.qtd * i.preco)}</td></tr>`).join('')}</tbody></table>
+  <table><thead><tr>${TH_ITEM}<th>Qtd</th><th>Unitário</th><th>Total</th></tr></thead><tbody>${c.itens.map(i => `<tr>${linhaItem(i, via && via !== 'VIA DO CLIENTE')}<td style="text-align:right">${i.qtd}</td><td style="text-align:right">${fmtR(i.preco)}</td><td style="text-align:right">${fmtR(i.qtd * i.preco)}</td></tr>`).join('')}</tbody></table>
   <div class="tot">Peças: ${c.itens.reduce((s, i) => s + i.qtd, 0)}<br><b>VALOR DAS PEÇAS: ${fmtR(val)}</b></div>
   ${fimDoc(`Declaro que recebi em condicional as peças acima, no valor total de <b>${fmtR(val)}</b>, e me comprometo a devolvê-las até <b>${fmtDia(c.prazo)}</b> em perfeito estado, sem uso e com as etiquetas, ou a pagar pelas peças que ficar.`, [`${esc(c.cliente)}`, `${esc(c.usuario)} (vendedor)`], qrTexto('Condicional', c.id, c.data, val, c.cliente, 'Devolver até ' + fmtDia(c.prazo)))}`;
 }
@@ -1770,7 +1773,7 @@ function acertoHTML(c) {
   const v = c.venda ? db.vendas.find(x => x.id === c.venda) : null;
   return via => `${cabDoc('ACERTO DE CONDICIONAL', c.id, c.fechamento, via)}
   <div class="dados"><div><b>Cliente:</b> ${esc(c.cliente)}</div><div><b>Telefone:</b> ${esc(c.telefone)}</div><div><b>Saída:</b> ${fmtDH(c.data)} (${esc(c.usuario)})</div><div><b>Acerto feito por:</b> ${esc(c.usuarioAcerto || '')}</div></div>
-  <table><thead><tr>${TH_ITEM}<th>Levou</th><th>Devolveu</th><th>Comprou</th><th class="c-un">Unitário</th><th>Total comprado</th></tr></thead><tbody>${c.itens.map(i => `<tr>${linhaItem(i)}<td style="text-align:right">${i.qtd}</td><td style="text-align:right">${i.devolvido}</td><td style="text-align:right"><b>${i.comprado}</b></td><td class="c-un" style="text-align:right">${fmtR(i.preco)}</td><td style="text-align:right">${fmtR(i.comprado * i.preco)}</td></tr>`).join('')}</tbody></table>
+  <table><thead><tr>${TH_ITEM}<th>Levou</th><th>Devolveu</th><th>Comprou</th><th class="c-un">Unitário</th><th>Total comprado</th></tr></thead><tbody>${c.itens.map(i => `<tr>${linhaItem(i, via && via !== 'VIA DO CLIENTE')}<td style="text-align:right">${i.qtd}</td><td style="text-align:right">${i.devolvido}</td><td style="text-align:right"><b>${i.comprado}</b></td><td class="c-un" style="text-align:right">${fmtR(i.preco)}</td><td style="text-align:right">${fmtR(i.comprado * i.preco)}</td></tr>`).join('')}</tbody></table>
   <div class="tot">${v ? `Venda nº ${nDoc(v.id)} · Pagamento: ${esc(v.pagamento)} · Subtotal: ${fmtR(v.subtotal)}${v.desconto ? ' · Desconto: ' + fmtR(v.desconto) : ''}<br><b>TOTAL PAGO: ${fmtR(v.total)}</b>` : '<b>Todas as peças foram devolvidas. Nada a pagar.</b>'}</div>
   ${fimDoc(`As peças devolvidas foram conferidas pela loja.${v ? ' Declaro que recebi as peças compradas acima, em perfeito estado.' : ''}`, [`${esc(c.cliente)}`, `${esc(c.usuarioAcerto || '')} (loja)`], qrTexto('Acerto de condicional', c.id, c.fechamento, v ? v.total : 0, c.cliente))}`;
 }
@@ -1921,10 +1924,11 @@ ACT.login = async () => {
     entrar(u);
   } finally { loginOcupado = false; }
 };
-ACT.sair = () => { if (eu) { registrar('Saiu do sistema'); salvar(); } eu = null; try { sessionStorage.removeItem(CHAVE + '.sessao'); } catch (e) { } fecharModal(); for (const k in carrinho) carrinho[k] = []; telaLogin(); };
+ACT.sair = () => { if (eu) { registrar('Saiu do sistema'); salvar(); } eu = null; try { sessionStorage.removeItem(CHAVE + '.sessao'); } catch (e) { } fecharModal(); for (const k in carrinho) carrinho[k] = []; form.venda = novaFormVenda(); form.cond = { cliente: '', tel: '', doc: '', end: '', prazo: '' }; form.entrada = { forn: '', nf: '', obs: '', cnpj: '', dups: [] }; telaLogin(); };
 function formSenha(obrigatoria) {
   abrirModal(obrigatoria ? 'Defina uma nova senha' : 'Minha senha', `${obrigatoria ? '<p>O administrador redefiniu sua senha. Escolha uma senha nova.</p>' : ''}<div class="form2">${obrigatoria ? '' : '<label class="full">Senha atual<input id="ms-atual" type="password"></label>'}<label>Nova senha<input id="ms-nova" type="password"></label><label>Repita<input id="ms-nova2" type="password" data-enter="salvarMinhaSenha"></label></div>`,
-    `${obrigatoria ? '' : '<button class="btn" data-act="meuPin">Meu PIN de vendedor</button>'}<button class="btn pri" data-act="salvarMinhaSenha">Salvar senha</button>`);
+    `${obrigatoria ? '<button class="btn" data-act="sair">Sair</button>' : '<button class="btn" data-act="meuPin">Meu PIN de vendedor</button>'}<button class="btn pri" data-act="salvarMinhaSenha">Salvar senha</button>`);
+  if (obrigatoria) { modalTravado = true; const m = $('#modal .modal'); if (m) m.classList.add('travado'); }
 }
 ACT.minhaSenha = () => formSenha(false);
 ACT.salvarMinhaSenha = async () => {
@@ -2006,6 +2010,8 @@ ACT.finalizarVenda = () => {
   if (!conferirEstoque(c)) return;
   const f = form.venda;
   const itens = c.map(it => itemVenda(prod(it.prod), it.qtd));
+  const mudou = itens.filter((i, k) => Math.abs(i.preco - c[k].valor) > 0.004);
+  if (mudou.length) { itens.forEach((i, k) => { c[k].valor = i.preco; }); render(); return aviso(`O preço mudou desde que o produto entrou na venda (promoção começou ou terminou): ${mudou.map(i => i.nome).join(', ')}. Confira o novo total e finalize de novo.`, 'erro'); }
   const subtotal = r2(itens.reduce((s, i) => s + i.qtd * i.preco, 0)), desconto = calcDesconto(subtotal, f.desc, f.desct), total = r2(subtotal - desconto);
   const cl = acharCliente(f.cliente);
   const pg = validarPags(f.pags, total, cl, f.parc, f.venc1);
@@ -2022,7 +2028,7 @@ ACT.finalizarVenda = () => {
 /* pagamentos: várias formas, troco, crediário e crédito do cliente */
 function totalVenda() { const sub = r2(carrinho.venda.reduce((s, i) => s + i.qtd * i.valor, 0)); return r2(sub - calcDesconto(sub, form.venda.desc, form.venda.desct)); }
 function calcPags(pags, total) {
-  const l = pags.map(p => ({ forma: p.forma, valor: String(p.valor).trim() === '' ? null : r2(num(p.valor)), maq: p.maq, parc: p.parc, band: p.band }));
+  const l = pags.map(p => ({ forma: p.forma, valor: String(p.valor).trim() === '' ? null : Math.max(0, r2(num(p.valor))), maq: p.maq, parc: p.parc, band: p.band }));
   const resto = r2(total - l.reduce((s, x) => s + (x.valor || 0), 0));
   let primeira = true; l.forEach(x => { if (x.valor == null) { x.valor = primeira ? Math.max(0, resto) : 0; primeira = false; } });
   const soma = r2(l.reduce((s, x) => s + x.valor, 0)), dif = r2(soma - total);
@@ -2127,6 +2133,7 @@ ACT.confirmarCancelamento = el => {
   if (!motivo) return aviso('Informe o motivo.', 'erro');
   const fdev = ($('#cv-devol') || {}).value || '', vdev = r2(num(($('#cv-valor') || {}).value));
   if (fdev && !(vdev > 0)) return aviso('Informe o valor devolvido.', 'erro');
+  if (fdev && vdev > valorPagoVenda(v) + 0.005) return aviso(`O valor devolvido não pode passar do que o cliente pagou (${fmtR(valorPagoVenda(v))}).`, 'erro');
   v.cancelada = true; v.canceladaEm = agora(); v.motivo = motivo + ' (por ' + eu.nome + ')';
   if (fdev) { v.devolucao = { forma: fdev, valor: vdev, em: v.canceladaEm, por: eu.nome }; registrar('Valor devolvido no cancelamento', `venda nº ${nDoc(v.id)} · ${fmtR(vdev)} em ${fdev}`); }
   v.itens.forEach(i => { const p = prod(i.prod); p.estoque += i.qtd; mov(p, 'CANCELAMENTO DE VENDA', i.qtd, 'Venda nº ' + nDoc(v.id)); });
@@ -2212,7 +2219,7 @@ ACT.confirmarEntrada = () => {
   const e = { id: db.seq.ent++, data: agora(), usuario: eu.nome, fornecedor: f.forn.trim(), nf: f.nf.trim(), obs: f.obs.trim(), itens: c.map(it => itemDoc(prod(it.prod), it.qtd, r2(it.valor))) };
   e.total = r2(e.itens.reduce((s, i) => s + i.qtd * i.preco, 0));
   e.loc = f.loc === 'estoque' ? 'estoque' : 'araras';
-  e.itens.forEach(i => { const p = prod(i.prod); p.estoque += i.qtd; if (e.loc === 'estoque') p.estqFundo = qFundo(p) + i.qtd; if (i.preco > 0) p.custo = i.preco; mov(p, 'ENTRADA', i.qtd, `Entrada nº ${nDoc(e.id)}${e.nf ? ' – NF ' + e.nf : ''}${e.fornecedor ? ' – ' + e.fornecedor : ''}${e.loc === 'estoque' ? ' → Estoque' : ''}`); });
+  e.itens.forEach((i, k) => { const p = prod(i.prod); p.estoque += i.qtd; if (e.loc === 'estoque') p.estqFundo = qFundo(p) + i.qtd; if (i.preco > 0 && (adm() || (c[k] && c[k].xml))) p.custo = i.preco; /* Vendedor: só o custo que veio da nota */ mov(p, 'ENTRADA', i.qtd, `Entrada nº ${nDoc(e.id)}${e.nf ? ' – NF ' + e.nf : ''}${e.fornecedor ? ' – ' + e.fornecedor : ''}${e.loc === 'estoque' ? ' → Estoque' : ''}`); });
   e.cnpj = f.cnpj || '';
   if (f.dups && f.dups.length) e.contas = f.dups.map((x, k) => { const r = { id: db.seq.pag++, descricao: `NF ${e.nf || ''} – duplicata ${x.n || k + 1}`, fornecedor: e.fornecedor, categoria: CATEGORIAS[0], vencimento: x.venc || hoje(), valor: r2(x.valor), pagoEm: '', forma: '', entrada: e.id }; db.pagar.push(r); return r.id; });
   db.entradas.push(e);
@@ -2223,7 +2230,7 @@ ACT.confirmarEntrada = () => {
 };
 ACT.verEntrada = el => {
   const e = db.entradas.find(x => x.id === +el.dataset.id);
-  const fn = via => `${cabDoc('ENTRADA DE MERCADORIA', e.id, e.data, via)}<div class="dados"><div><b>Fornecedor:</b> ${esc(e.fornecedor || '—')}</div><div><b>Nota fiscal:</b> ${esc(e.nf || '—')}</div><div><b>Lançado por:</b> ${esc(e.usuario)}</div><div><b>Obs.:</b> ${esc(e.obs || '—')}</div></div><table><thead><tr>${TH_ITEM}<th>Qtd</th><th>Custo unit.</th><th>Total</th></tr></thead><tbody>${e.itens.map(i => `<tr>${linhaItem(i)}<td style="text-align:right">${i.qtd}</td><td style="text-align:right">${fmtR(i.preco)}</td><td style="text-align:right">${fmtR(i.qtd * i.preco)}</td></tr>`).join('')}</tbody></table><div class="tot"><b>TOTAL: ${fmtR(e.total)}</b></div>`;
+  const fn = via => `${cabDoc('ENTRADA DE MERCADORIA', e.id, e.data, via)}<div class="dados"><div><b>Fornecedor:</b> ${esc(e.fornecedor || '—')}</div><div><b>Nota fiscal:</b> ${esc(e.nf || '—')}</div><div><b>Lançado por:</b> ${esc(e.usuario)}</div><div><b>Obs.:</b> ${esc(e.obs || '—')}</div></div><table><thead><tr>${TH_ITEM}<th>Qtd</th>${adm() ? '<th>Custo unit.</th><th>Total</th>' : ''}</tr></thead><tbody>${e.itens.map(i => `<tr>${linhaItem(i)}<td style="text-align:right">${i.qtd}</td>${adm() ? `<td style="text-align:right">${fmtR(i.preco)}</td><td style="text-align:right">${fmtR(i.qtd * i.preco)}</td>` : ''}</tr>`).join('')}</tbody></table>${adm() ? `<div class="tot"><b>TOTAL: ${fmtR(e.total)}</b></div>` : `<div class="tot"><b>Peças: ${e.itens.reduce((s, i) => s + i.qtd, 0)}</b></div>`}`;
   docAtual = fn;
   abrirModal('Entrada nº ' + nDoc(e.id), `<div class="doc">${fn('')}</div>`, `<button class="btn pri" data-act="imprimirUmaVia">Imprimir</button>`, true);
 };
@@ -2508,6 +2515,8 @@ ACT.salvarUsuario = async el => {
   if (perfil === 'master' && !(u && u.perfil === 'master') && !podeDarMaster()) return aviso('Somente o usuário master pode criar outro master.', 'erro');
   if (ehAdm(u) && (!ehAdm({ perfil }) || !ativo) && db.usuarios.filter(x => ehAdm(x) && x.ativo).length < 2) return aviso('É preciso ter pelo menos um administrador ativo.', 'erro');
   if (u && u.id === eu.id && !ativo) return aviso('Você não pode bloquear o seu próprio usuário.', 'erro');
+  const com = r2(num($('#fu-com').value)), regra = lerRegraCom();
+  if (!(com >= 0 && com <= 100) || regra.faixas.some(f => !(f.pct >= 0 && f.pct <= 100) || f.de < 0)) return aviso('A comissão precisa estar entre 0% e 100%.', 'erro');
   if (!u) { u = { id: db.seq.usu++, login, criado: agora() }; db.usuarios.push(u); }
   if (loginAntigo && loginAntigo !== login) { u.login = login; registrar('Login alterado', `${nome}: ${loginAntigo} → ${login}`); }
   if (u.ativo !== ativo && loginAntigo) { if (ativo) { delete u.bloqueio; registrar('Usuário desbloqueado', u.login, nome); } else { u.bloqueio = { em: agora(), por: eu.nome, motivo: '' }; registrar('Usuário bloqueado', u.login, nome); } }
@@ -2515,7 +2524,7 @@ ACT.salvarUsuario = async el => {
   if (senha) await definirSenha(u, senha);
   u.falhas = 0; u.bloqueadoAte = 0;
   u.trocarSenha = $('#fu-trocar').checked && u.id !== eu.id;
-  u.comissao = r2(num($('#fu-com').value)); u.comRegra = lerRegraCom();
+  u.comissao = com; u.comRegra = regra;
   salvar(); fecharModal(); render(); aviso('Usuário salvo.', 'ok');
 };
 
@@ -2627,7 +2636,7 @@ $('#imp').addEventListener('change', e => {
 });
 function abrirRestauracao(nome) {
   if (!importado || !Array.isArray(importado.produtos) || !Array.isArray(importado.usuarios) || !importado.usuarios.length) return aviso('Arquivo inválido: não é um backup deste sistema.', 'erro');
-  abrirModal('Restaurar backup', `<p><b>${esc(nome)}</b>: ${importado.produtos.length} produtos, ${(importado.vendas || []).length} vendas, ${importado.usuarios.length} usuários${importado._fotos ? ', ' + Object.keys(importado._fotos).length + ' foto(s)' : ''}${importado._logs ? ', ' + importado._logs.length + ' registro(s) de log' : ''}${importado.config && importado.config.ultimoBackup ? '' : ''}.</p><p class="err"><b>Todos os dados atuais deste computador serão substituídos.</b></p><p class="mut">Antes, o sistema guarda uma cópia interna dos dados atuais (Configurações → Backup e dados → Cópias internas), para poder voltar atrás.</p>`,
+  abrirModal('Restaurar backup', `<p><b>${esc(nome)}</b>: ${importado.produtos.length} produtos, ${Array.isArray(importado.vendas) ? importado.vendas.length : 0} vendas, ${importado.usuarios.length} usuários${importado._fotos ? ', ' + Object.keys(importado._fotos).length + ' foto(s)' : ''}${Array.isArray(importado._logs) ? ', ' + importado._logs.length + ' registro(s) de log' : ''}${importado.config && importado.config.ultimoBackup ? '' : ''}.</p><p class="err"><b>Todos os dados atuais deste computador serão substituídos.</b></p><p class="mut">Antes, o sistema guarda uma cópia interna dos dados atuais (Configurações → Backup e dados → Cópias internas), para poder voltar atrás.</p>`,
     `<button class="btn perigo" data-act="confirmarImport">Substituir dados</button>`);
 }
 ACT.confirmarImport = () => {
@@ -2771,8 +2780,8 @@ document.addEventListener('input', e => {
       else if (t.indexOf(',') < 0 && /\.\d{1,2}$/.test(t)) t = t.replace(/\.(\d{1,2})$/, ',$1');
       el.value = t ? fmtMoeda(num(t)) : '';
     } else {
-      const d = el.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 11);
-      el.value = d ? fmtMoeda(+d / 100) : '';
+      const bruto = el.value.replace(/\D/g, ''), d = bruto.replace(/^0+/, '').slice(0, 11);
+      el.value = d ? fmtMoeda(+d / 100) : bruto && e.inputType === 'insertText' ? fmtMoeda(0) : '';   // 0 digitado = 0,00; Backspace até o fim = vazio
     }
     cursorNoFim(el); return;
   }
@@ -2791,7 +2800,9 @@ document.addEventListener('input', e => {
 }, true);
 // ao entrar num campo de dinheiro já preenchido, seleciona tudo: o 1º número digitado substitui o valor (como na maquininha)
 const focoCentavos = el => { if (el.value) { try { el.setSelectionRange(0, el.value.length); } catch (x) { } } else cursorNoFim(el); };
-document.addEventListener('focusin', e => { const el = e.target; if (ehCentavos(el)) { el._focoNovo = true; setTimeout(() => { if (document.activeElement === el) focoCentavos(el); }, 0); } }, true);
+// seleciona o valor ao entrar no campo, só se nada foi digitado desde o toque (quem digita rápido não perde o 1º número)
+document.addEventListener('focusin', e => { const el = e.target; if (ehCentavos(el)) { el._focoNovo = true; const v0 = el.value; setTimeout(() => { if (document.activeElement === el && el._focoNovo && el.value === v0) focoCentavos(el); }, 0); } }, true);
+document.addEventListener('input', e => { if (e.target && e.target._focoNovo) e.target._focoNovo = false; }, true);
 document.addEventListener('click', e => { const el = e.target; if (!ehCentavos(el)) return; if (el._focoNovo) { el._focoNovo = false; focoCentavos(el); } else if (el.selectionStart === el.selectionEnd) cursorNoFim(el); }, true);
 // trocar R$ ⇄ % no desconto: refaz o número no formato novo
 document.addEventListener('change', e => {
@@ -2851,7 +2862,8 @@ function acharCliente(txt) {
 function clientePorDados(nome, tel, doc, end) {
   nome = MAIUSC(nome); end = MAIUSC(end);
   const dg = soDig(tel);
-  let c = (dg ? db.clientes.find(x => soDig(x.telefone) === dg) : null) || db.clientes.find(x => x.nome.toLowerCase() === nome.toLowerCase() && soDig(x.telefone) === dg);
+  const mesmoNome = x => x.nome.toLowerCase() === nome.toLowerCase(), pn = x => x.nome.toLowerCase().split(' ')[0];
+  let c = db.clientes.find(x => mesmoNome(x) && soDig(x.telefone) === dg) || (dg ? db.clientes.find(x => soDig(x.telefone) === dg && (!nome || pn(x) === nome.toLowerCase().split(' ')[0])) : null);
   if (!c) { c = { id: db.seq.cli++, nome, telefone: tel, doc: doc || '', endereco: end || '', nascimento: '', obs: '', criado: agora() }; db.clientes.push(c); }
   else { if (doc && !c.doc) c.doc = doc; if (end && !c.endereco) c.endereco = end; }
   return c;
@@ -3490,7 +3502,9 @@ function analisarPlanilha(linhas) {
     const g = c => idx[c] !== undefined ? String(l[idx[c]] == null ? '' : l[idx[c]]).trim() : '', n = k + 2;
     const d = { tipo: acharTipo(g('tipo')), descricao: g('descricao'), marca: g('marca'), cor: g('cor'), tamanho: g('tamanho').toUpperCase(), qtd: Math.round(num(g('qtd'))), custo: r2(num(g('custo'))), preco: r2(num(g('preco'))), minimo: g('minimo') === '' ? 1 : int(g('minimo')), colecao: g('colecao'), barras: soDig(g('barras')), codigo: g('codigo'), linha: n };
     if (!d.descricao && !d.marca && !d.tamanho && !g('tipo')) return;
-    const erros = [!d.tipo && (g('tipo') ? `tipo "${g('tipo')}" não existe no sistema (use ${TIPOS.join(', ')})` : 'sem tipo'), !d.descricao && 'sem descrição', !d.marca && 'sem marca', !d.tamanho && 'sem tamanho', d.qtd < 0 && 'quantidade negativa'].filter(Boolean);
+    const qt = g('qtd').replace(/\s/g, ''), qtOk = /^-?\d+$/.test(qt) || /^\d{1,3}(\.\d{3})+$/.test(qt) || /^\d+,0+$/.test(qt) || qt === '';
+    if (qtOk && /\./.test(qt)) d.qtd = int(qt.replace(/\./g, ''));
+    const erros = [!qtOk && `quantidade "${qt}" não é um número inteiro`, !d.tipo && (g('tipo') ? `tipo "${g('tipo')}" não existe no sistema (use ${TIPOS.join(', ')})` : 'sem tipo'), !d.descricao && 'sem descrição', !d.marca && 'sem marca', !d.tamanho && 'sem tamanho', d.qtd < 0 && 'quantidade negativa'].filter(Boolean);
     if (erros.length) return prob.push(`Linha ${n}: ${erros.join(', ')}`);
     const ch = chaveProd(d);
     if (porChave[ch]) { porChave[ch].qtd += d.qtd; obs.push(`Linha ${n}: produto repetido (igual à linha ${porChave[ch].linha}); as quantidades foram somadas.`); return; }
@@ -3703,9 +3717,10 @@ function alertaBackup() {
     permissao: [`Backup automático: o navegador precisa da sua autorização para gravar na pasta <b>${esc(b.pastaNome)}</b> (pedida uma vez a cada vez que o sistema abre). A cópia interna já foi feita.`, 'Autorizar e gravar agora', 'autorizarBackup'],
     pasta: ['Backup automático: escolha a pasta onde os arquivos serão gravados (a cópia interna já foi feita).', 'Escolher pasta', 'escolherPastaBackup'] }[tipo];
   el.innerHTML = txt ? `<div class="alerta">${txt[0]} <button class="lnk" data-act="${txt[2]}">${txt[1]}</button></div>` : '';
+  if (eu && b.ativo && b.ultimoRes === 'erro' && adm()) el.insertAdjacentHTML('beforeend', `<div class="alerta"><b>O backup automático falhou</b> em ${fmtDH(b.ultimo)}: ${esc(b.erro || 'erro desconhecido')}. <button class="lnk" data-act="autorizarBackup">Tentar de novo agora</button></div>`);
 }
 function verificarBackup() { const b = cfgBk(); if (db && db.usuarios.length && backupVencido(b, new Date())) rodarBackup('automático'); }
-ACT.autorizarBackup = async () => { const b = await rodarBackup('automático', true); if (!b) return; if (b.ultimoRes === 'pasta') aviso('Backup gravado na pasta ' + b.pastaNome + '.', 'ok'); else if (b.ultimoRes === 'download') aviso('Backup salvo em Downloads.', 'ok'); else aviso('Sem autorização para gravar na pasta.', 'erro'); if (view === 'config') render(); };
+ACT.autorizarBackup = async () => { const b = await rodarBackup('automático', true); if (!b) return; if (b.ultimoRes === 'pasta') aviso('Backup gravado na pasta ' + b.pastaNome + '.', 'ok'); else if (b.ultimoRes === 'download') aviso('Backup salvo em Downloads.', 'ok'); else if (b.ultimoRes === 'erro') aviso('O backup falhou de novo: ' + (b.erro || 'erro desconhecido') + '.', 'erro'); else aviso('Sem autorização para gravar na pasta.', 'erro'); if (view === 'config') render(); };
 ACT.escolherPastaBackup = async () => {
   if (!window.showDirectoryPicker) return aviso('Este navegador não deixa escolher pasta. Use a opção "Pasta Downloads".', 'erro');
   try {
@@ -4297,6 +4312,12 @@ ACT.kpiTicket = () => {
       .concat([{ forte: true, c: ['Geral', vs.length, pcs, vs.length ? (pcs / vs.length).toFixed(1).replace('.', ',') : '', tot, vs.length ? tot / vs.length : 0, vs.length ? Math.max(...vs.map(v => v.total)) : 0, vs.length ? Math.min(...vs.map(v => v.total)) : 0] }]));
 };
 ACT.kpiEstoque = () => {
+  if (!adm()) {   // Vendedor: só peças e valor de venda (o custo é do administrador)
+    const at = ativos().filter(p => p.estoque > 0), g = [...agrupar(at, chaveModelo)].map(([k, l]) => ({ p: l[0], t: totaisEst(l) })).sort((a, b) => b.t.v - a.t.v), tg = totaisEst(at);
+    return modalAnalitico('Estoque – venda por modelo', `Do maior valor de venda para o menor. Total: ${fmtR(tg.v)} · ${fmtN(tg.q)} peça(s).`,
+      [C('Modelo', 's'), C('Marca', 's'), C('Cor', 's'), C('Peças', 'i'), C('Venda total', 'r')],
+      g.map(x => ({ c: [nomeProd(x.p), x.p.marca, x.p.cor || '', x.t.q, x.t.v] })).concat([{ forte: true, c: ['Total', '', '', tg.q, tg.v] }]));
+  }
   const at = ativos().filter(p => p.estoque > 0), g = [...agrupar(at, chaveModelo)].map(([k, l]) => ({ p: l[0], t: totaisEst(l) })).sort((a, b) => b.t.c - a.t.c || b.t.v - a.t.v), tg = totaisEst(at);
   modalAnalitico('Estoque – custo e venda por modelo', `Do maior valor de custo para o menor. Total: custo ${fmtR(tg.c)} · venda ${fmtR(tg.v)} · ${fmtN(tg.q)} peça(s).${tg.c ? '' : ' Os produtos estão sem preço de custo cadastrado.'}`,
     [C('Modelo', 's'), C('Marca', 's'), C('Cor', 's'), C('Peças', 'i'), C('Custo total', 'r'), C('Venda total', 'r'), C('Margem', 'p'), C('% do custo', 'p')],
@@ -4430,7 +4451,7 @@ function reciboParcelaHTML(r) {
   ${fimDoc('', [`${esc(r.recebidoPor || '')} (loja)`], qrTexto('Recibo de parcela', r.id, r.pagoEm, vr, c ? c.nome : r.cliente))}`;
 }
 ACT.estornarRec = el => { const r = db.receber.find(x => x.id === +el.dataset.id); abrirModal('Estornar recebimento', `<p>Desfazer o recebimento de <b>${fmtR(valRec(r))}</b> em ${fmtDia(r.pagoEm)} (${esc(r.forma)})? O título volta a ficar em aberto.</p>`, `<button class="btn perigo" data-act="confirmarEstornoRec" data-id="${r.id}">Estornar</button>`); };
-ACT.confirmarEstornoRec = el => { const r = db.receber.find(x => x.id === +el.dataset.id); Object.assign(r, { pagoEm: '', forma: '', recebidoPor: '' }); delete r.valorRecebido; salvar(); fecharModal(); render(); aviso('Recebimento estornado.', 'ok'); };
+ACT.confirmarEstornoRec = el => { const r = db.receber.find(x => x.id === +el.dataset.id); Object.assign(r, { pagoEm: '', forma: '', recebidoPor: '' }); delete r.valorRecebido; delete r.recebidoEm; salvar(); fecharModal(); render(); aviso('Recebimento estornado.', 'ok'); };
 ACT.novoTituloRec = () => abrirModal('Novo título a receber', `<div class="form2">
   <label class="full">Cliente<input id="nr-cli" list="dl-cli" placeholder="nome do cliente"></label>
   <label class="full">Referente a<input id="nr-desc" placeholder="Ex.: cheque, acordo, venda anterior ao sistema"></label>
@@ -4440,6 +4461,7 @@ ACT.novoTituloRec = () => abrirModal('Novo título a receber', `<div class="form
   `<button class="btn pri" data-act="salvarTituloRec">Salvar</button>`);
 ACT.salvarTituloRec = () => {
   const txt = $('#nr-cli').value.trim(), c = acharCliente(txt), desc = $('#nr-desc').value.trim(), total = r2(num($('#nr-valor').value)), n = Math.max(1, int($('#nr-parc').value)), v1 = $('#nr-venc').value;
+  if (n > 48) return aviso('No máximo 48 parcelas.', 'erro');
   if (!txt || !desc || total <= 0 || !v1) return aviso('Preencha cliente, referente a, valor e vencimento.', 'erro');
   const base = r2(total / n);
   for (let k = 0; k < n; k++) db.receber.push({ id: db.seq.rec++, venda: 0, clienteId: c ? c.id : 0, cliente: c ? c.nome : txt, descricao: desc, parcela: k + 1, de: n, vencimento: addMeses(v1, k), valor: k === n - 1 ? r2(total - base * (n - 1)) : base, pagoEm: '', forma: '', criadoPor: eu.nome });
@@ -4523,6 +4545,7 @@ ACT.salvarConta = el => {
   if (id) Object.assign(db.pagar.find(x => x.id === +id), d, { valor, vencimento: v1 });
   else {
     const n = Math.max(1, int($('#np-parc').value)), div = $('#np-modo').value === 'dividir', base = div ? r2(valor / n) : valor;
+    if (n > 48) return aviso('No máximo 48 parcelas.', 'erro');
     for (let k = 0; k < n; k++) db.pagar.push(Object.assign({ id: db.seq.pag++ }, d, { descricao: n > 1 ? `${desc} (${k + 1}/${n})` : desc, vencimento: addMeses(v1, k), valor: div && k === n - 1 ? r2(valor - base * (n - 1)) : base, pagoEm: '', forma: '', criadoPor: eu.nome }));
   }
   salvar(); fecharModal(); render(); aviso(id ? 'Conta alterada.' : 'Conta lançada.', 'ok');
@@ -4547,11 +4570,11 @@ ACT.pagarSelecionadas = () => {
 };
 ACT.confirmarPagtoLote = el => {
   const ids = el.dataset.ids.split(',').map(Number), d = $('#pp-data').value || hoje(), f = $('#pp-forma').value;
-  db.pagar.forEach(p => { if (ids.indexOf(p.id) >= 0 && !p.pagoEm) Object.assign(p, { pagoEm: d, forma: f, valorPago: p.valor, pagoPor: eu.nome }); });
+  db.pagar.forEach(p => { if (ids.indexOf(p.id) >= 0 && !p.pagoEm) Object.assign(p, { pagoEm: d, forma: f, valorPago: p.valor, pagoPor: eu.nome, pagoTs: agora() }); });
   salvar(); fecharModal(); render(); aviso(ids.length + ' conta(s) paga(s).', 'ok');
 };
 ACT.estornarPag = el => { const p = db.pagar.find(x => x.id === +el.dataset.id); abrirModal('Estornar pagamento', `<p>Desfazer o pagamento de <b>${esc(p.descricao)}</b> (${fmtR(valPag(p))} em ${fmtDia(p.pagoEm)})? A conta volta a ficar em aberto.</p>`, `<button class="btn perigo" data-act="confirmarEstornoPag" data-id="${p.id}">Estornar</button>`); };
-ACT.confirmarEstornoPag = el => { const p = db.pagar.find(x => x.id === +el.dataset.id); Object.assign(p, { pagoEm: '', forma: '', pagoPor: '' }); delete p.valorPago; salvar(); fecharModal(); render(); aviso('Pagamento estornado.', 'ok'); };
+ACT.confirmarEstornoPag = el => { const p = db.pagar.find(x => x.id === +el.dataset.id); Object.assign(p, { pagoEm: '', forma: '', pagoPor: '' }); delete p.valorPago; delete p.pagoTs; salvar(); fecharModal(); render(); aviso('Pagamento estornado.', 'ok'); };
 ACT.excluirConta = el => { const p = db.pagar.find(x => x.id === +el.dataset.id); abrirModal('Excluir conta', `<p>Excluir <b>${esc(p.descricao)}</b> de ${fmtR(p.valor)}?</p>`, `<button class="btn perigo" data-act="confirmarExcluirConta" data-id="${p.id}">Excluir</button>`); };
 ACT.confirmarExcluirConta = el => { db.pagar = db.pagar.filter(x => x.id !== +el.dataset.id); salvar(); fecharModal(); render(); aviso('Conta excluída.', 'ok'); };
 ACT.copiarCod = el => {
@@ -4575,7 +4598,7 @@ function resultadoFin() {
   const custoItem = i => (i.custo != null ? i.custo : ((prod(i.prod) || {}).custo || 0)) * i.qtd;
   const bruto = vs.reduce((s, v) => s + v.subtotal, 0), desc = vs.reduce((s, v) => s + v.desconto, 0), dev = ts.reduce((s, t) => s + t.valor, 0);
   const liq = bruto - desc - dev, cmv = vs.reduce((s, v) => s + v.itens.reduce((a, i) => a + custoItem(i), 0), 0) - ts.reduce((s, t) => s + t.itens.reduce((a, i) => a + custoItem(i), 0), 0);
-  const lb = liq - cmv, desp = db.pagar.filter(p => p.categoria !== CATEGORIAS[0] && noPeriodo(p.vencimento, de, ate)), totDesp = desp.reduce((s, p) => s + p.valor, 0);
+  const lb = liq - cmv, contasCom = new Set((db.comissoes || []).map(f => f.contaId).filter(Boolean)), desp = db.pagar.filter(p => p.categoria !== CATEGORIAS[0] && !contasCom.has(p.id) && noPeriodo(p.vencimento, de, ate)), totDesp = desp.reduce((s, p) => s + p.valor, 0);
   const com = db.usuarios.reduce((s, u) => s + (temComissao(u) ? comissaoDe(u.id, de, ate).com : 0), 0), res = lb - totDesp - com;
   const linha = (t, v, cls) => `<tr class="${cls || ''}"><td>${t}</td><td class="n">${fmtR(v)}</td></tr>`;
   // caixa
@@ -4659,7 +4682,7 @@ function lerXmlNfe(txt) {
   return {
     forn: t(emit, 'xFant') || t(emit, 'xNome'), razao: t(emit, 'xNome'), cnpj: t(emit, 'CNPJ') || t(emit, 'CPF'), nf: t(ide, 'nNF'),
     itens: dets.map(dd => { const p = dd.getElementsByTagName('prod')[0]; return { cProd: t(p, 'cProd'), ean: gtin(t(p, 'cEAN')) || gtin(t(p, 'cEANTrib')), xProd: t(p, 'xProd'), un: t(p, 'uCom'), q: parseFloat(t(p, 'qCom')) || 0, vUn: parseFloat(t(p, 'vUnCom')) || 0 }; }),
-    dups: Array.from(x.getElementsByTagName('dup')).map(dd => ({ n: t(dd, 'nDup'), venc: t(dd, 'dVenc'), valor: parseFloat(t(dd, 'vDup')) || 0 }))
+    dups: Array.from(x.getElementsByTagName('dup')).map(dd => ({ n: t(dd, 'nDup'), venc: dataXml(t(dd, 'dVenc')), valor: parseFloat(t(dd, 'vDup')) || 0 }))
   };
 }
 function adivinhaTipo(s) { s = s.toUpperCase(); return /CAL[CÇ]A|JEANS|SARJA/.test(s) && !/BERM/.test(s) ? 'Calça' : /BERM|SHORT/.test(s) ? 'Bermuda' : /CAMISETA|T-SHIRT|TSHIRT|REGATA/.test(s) ? 'Camiseta' : /POLO/.test(s) && !/RALPH|LAUREN/.test(s) ? 'Polo' : 'Camisa'; }
@@ -4677,12 +4700,13 @@ function formXml() {
   abrirModal(`NF-e ${esc(n.nf)} – ${esc(n.forn)}`, `${ja ? `<div class="aviso-min">Esta nota já foi lançada na entrada nº ${nDoc(ja.id)}. Confira antes de lançar de novo.</div>` : ''}
     <p class="mut">Itens com produto preenchido vão para a entrada. Deixe o produto em branco para <b>cadastrar um novo</b> com tipo e tamanho da linha${adm() ? '' : ' (só administrador)'}. O vínculo fica guardado para as próximas notas deste fornecedor.</p>
     <div class="form3"><label>Marca dos produtos novos<input id="xml-marca" value="${esc((n.forn || '').split(' ')[0])}" list="dl-marcas"></label><label>Coleção<input id="xml-col" list="dl-colecoes"></label><label>Markup (preço = custo × )<input id="xml-mk" value="${fmtDec(db.config.markup)}"></label></div>
-    <div class="tabw" style="max-height:340px;overflow:auto"><table class="tb"><thead><tr><th>Item da nota</th><th class="n">Qtd</th><th class="n">Custo</th><th>Produto do sistema</th><th>Tipo</th><th>Tam.</th></tr></thead><tbody>${n.itens.map((i, k) => `<tr><td>${esc(i.xProd)}<small>cód. ${esc(i.cProd)}${i.ean ? ' · EAN ' + i.ean : ''} · ${esc(i.un)}</small></td><td class="n"><input class="qtd" id="xml-q-${k}" type="number" min="0" value="${Math.round(i.q)}"></td><td class="n">${fmtR(i.vUn)}</td><td><input id="xml-p-${k}" list="dl-prod" value="${i.prodId ? esc(rotulo(prod(i.prodId))) : ''}" placeholder="novo produto" style="min-width:220px"></td><td><select id="xml-t-${k}">${TIPOS.map(t => `<option ${t === adivinhaTipo(i.xProd) ? 'selected' : ''}>${t}</option>`).join('')}</select></td><td><input id="xml-tam-${k}" value="${adivinhaTam(i.xProd)}" style="width:60px"></td></tr>`).join('')}</tbody></table></div>
-    ${n.dups.length ? `<label class="chk"><input type="checkbox" id="xml-dup" checked> Lançar ${n.dups.length} duplicata(s) em contas a pagar (${n.dups.map(x => fmtDia(x.venc) + ' ' + fmtR(x.valor)).join('; ')})</label>` : ''}`,
+    <div class="tabw" style="max-height:340px;overflow:auto"><table class="tb"><thead><tr><th>Item da nota</th><th class="n">Qtd</th>${adm() ? '<th class="n">Custo</th>' : ''}<th>Produto do sistema</th><th>Tipo</th><th>Tam.</th></tr></thead><tbody>${n.itens.map((i, k) => `<tr><td>${esc(i.xProd)}<small>cód. ${esc(i.cProd)}${i.ean ? ' · EAN ' + i.ean : ''} · ${esc(i.un)}</small></td><td class="n"><input class="qtd" id="xml-q-${k}" type="number" min="0" value="${Math.round(i.q)}"></td>${adm() ? `<td class="n">${fmtR(i.vUn)}</td>` : ''}<td><input id="xml-p-${k}" list="dl-prod" value="${i.prodId ? esc(rotulo(prod(i.prodId))) : ''}" placeholder="novo produto" style="min-width:220px"></td><td><select id="xml-t-${k}">${TIPOS.map(t => `<option ${t === adivinhaTipo(i.xProd) ? 'selected' : ''}>${t}</option>`).join('')}</select></td><td><input id="xml-tam-${k}" value="${adivinhaTam(i.xProd)}" style="width:60px"></td></tr>`).join('')}</tbody></table></div>
+    ${n.dups.length ? `<label class="chk"><input type="checkbox" id="xml-dup" checked> Lançar ${n.dups.length} duplicata(s) em contas a pagar${adm() ? ` (${n.dups.map(x => esc((x.venc ? fmtDia(x.venc) : 'sem vencimento válido') + ' ' + fmtR(x.valor))).join('; ')})` : ''}</label>` : ''}`,
     `<button class="btn pri" data-act="confirmarXml">Levar para a entrada</button>`, true);
 }
 ACT.confirmarXml = () => {
-  const n = xmlNota, mk = num($('#xml-mk').value) || db.config.markup || 2, marca = $('#xml-marca').value.trim() || n.forn, col = $('#xml-col').value.trim();
+  const mk0 = num($('#xml-mk').value); if (String($('#xml-mk').value).trim() && !(mk0 >= 1 && mk0 <= 20)) return aviso('O markup precisa estar entre 1 e 20 (ex.: 2,2 = preço é 2,2 vezes o custo).', 'erro');
+  const n = xmlNota, mk = mk0 || db.config.markup || 2, marca = $('#xml-marca').value.trim() || n.forn, col = $('#xml-col').value.trim();
   const linhas = [];
   for (let k = 0; k < n.itens.length; k++) {
     const i = n.itens[k], q = int($('#xml-q-' + k).value), txt = $('#xml-p-' + k).value.trim();
@@ -4702,7 +4726,7 @@ ACT.confirmarXml = () => {
     }
     db.vinculos[n.cnpj + '|' + x.i.cProd] = x.p.id;
     const ex = carrinho.entrada.find(c => c.prod === x.p.id);
-    if (ex) ex.qtd += x.q; else carrinho.entrada.push({ prod: x.p.id, qtd: x.q, valor: r2(x.i.vUn) });
+    if (ex) ex.qtd += x.q; else carrinho.entrada.push({ prod: x.p.id, qtd: x.q, valor: r2(x.i.vUn), xml: true });
   });
   Object.assign(form.entrada, { forn: n.forn, nf: n.nf, cnpj: n.cnpj, dups: $('#xml-dup') && $('#xml-dup').checked ? n.dups : [] });
   salvar(); xmlNota = null; fecharModal(); view = 'entradas'; render();
@@ -4976,7 +5000,7 @@ function secaoSeguranca() {
       ${item(c.ativo ? true : false, 'Backup criptografado', c.ativo ? 'Os arquivos de backup só abrem com a senha do backup.' : 'Os arquivos de backup podem ser lidos por quem tiver o arquivo (pen drive perdido, nuvem invadida).')}
       <div id="sg-arm">${item(null, 'Banco de dados', 'Verificando…')}</div>
       ${MODO_SERVIDOR ? `<div id="sg-logs">${item(null, 'Registro de atividades à prova de alteração', 'Conferindo o selo de cada linha…')}</div>` : ''}
-      ${item(true, 'Proteção contra conteúdo da internet', 'O sistema só conversa com os sites de CEP (ViaCEP e BrasilAPI); qualquer outro script ou endereço é bloqueado.')}
+      ${item(true, 'Proteção contra conteúdo da internet', 'O sistema só conversa com os sites de CEP (ViaCEP e BrasilAPI) e com o endereço de atualizações da P.A.S (GitHub); qualquer outro script ou endereço é bloqueado.')}
     </div>
     <div class="acoes" style="justify-content:flex-start;margin-top:12px"><button class="btn" data-act="conferirDados">Conferir os dados agora</button></div></section>
   <section class="card"><div class="cfg-cab"><h3>Regras de acesso</h3><p class="mut">Valem para todos os usuários.</p></div>
@@ -5014,6 +5038,15 @@ async function infoArmazenamento() {
    registra a atualização e mostra as novidades ao administrador. Uma cópia ANTIGA do sistema não grava sobre dados mais novos sem confirmação. */
 const VERSAO_APP = (document.querySelector('meta[name="versao-sistema"]') || {}).content || '0';
 const NOVIDADES = [
+  { v: '2026.12.10-01', itens: ['Recibo de venda, termo de condicional e acerto: a via da loja traz o código de cada peça embaixo do nome (na bobina; no A4 o código já fica na coluna). Ajuda a achar a peça numa devolução.',
+    'Vendedor não vê nem digita o custo: na entrada de mercadoria, nas últimas entradas, ao ver uma entrada e na importação do XML o custo fica oculto, e no Painel o estoque aparece só em peças e valor de venda. O custo que vem do XML da nota continua atualizando o produto. Ao atualizar a página com a troca de senha pendente, a troca obrigatória abre de novo.',
+    'Ações de administrador (pagar e estornar contas, configurações, comissão, metas, promoções, cancelar venda, restaurar backup) são conferidas também na hora de gravar, não só escondendo o botão.',
+    'Licença vencida (modo consulta) também bloqueia abrir e movimentar o caixa, comissão, transferências, metas, promoções e inventário. Fechar o caixa continua possível.',
+    'Com "Exigir caixa aberto", receber, pagar, devolver ou trocar em dinheiro também pede o caixa aberto. Pagamento em lote em dinheiro agora sai do caixa; recebimento estornado sai da movimentação do caixa.',
+    'Resultado do período não desconta mais a comissão duas vezes. Cashback só sobre a parte paga da venda (o crediário não gera cashback). Valor devolvido no cancelamento não passa do que o cliente pagou.',
+    'Troca de senha obrigatória não fecha com Esc. Pelo celular: usuário bloqueado ou com senha provisória não entra; mudar a senha ou o perfil derruba a sessão do celular; o registro de atividades leva o nome de quem está logado.',
+    'Inventário: a venda feita depois da 1ª leitura de um produto não vira sobra falsa; quantidade acima de 999 é recusada; desfazer leitura fica registrado. Planilha: "1.000" é mil e quantidade quebrada é recusada.',
+    'Outras conferências: fechamento de caixa com campo em branco, quantidade 0 na venda, preço que mudou com a promoção antes de finalizar, data de pagamento no futuro, até 48 parcelas, comissão e bônus até 100%, markup do XML entre 1 e 20, falha do backup automático avisada no topo, sair limpa a venda em andamento.'] },
   { v: '2026.12.09-02', itens: ['Campos de dinheiro no estilo da maquininha: os números entram pela direita, sem digitar vírgula (para R$ 1.234,50 digite 123450). Tocar num campo já preenchido seleciona o valor para trocar. No desconto, trocar entre R$ e % refaz o número.',
     'Venda que já teve troca ou devolução não pode mais ser cancelada inteira (as peças e o dinheiro voltavam em dobro): devolva o restante em Trocas e devoluções.',
     'Devolução estorna o cashback da venda, na proporção das peças devolvidas. Cashback que já venceu não é descontado de novo (antes ficava negativo em dobro).',
@@ -5059,7 +5092,7 @@ const NOVIDADES = [
     'Opção em Configurações → Vendas e estoque: exigir PIN em toda venda (para computador que fica sempre aberto num usuário só).'] },
   { v: '2026.11.04-18', itens: ['Recurso Premium "Metas dos vendedores": novo menu Metas. O administrador define a meta do mês de cada vendedor (e da loja), os dias de loja aberta e o bônus por bater a meta (R$ fixo ou % do vendido).',
     'Acompanhamento: vendido, % atingido, quanto falta, quanto precisa vender por dia nos dias que restam, projeção pelo ritmo e ranking. Dia a dia de cada vendedor em PDF e Excel.',
-    'O vendedor vê a própria meta no Painel e no menu Metas (também no celular). O bônus de quem bateu a meta é lançado em Contas a pagar com um clique.'] },
+    'O vendedor vê a própria meta no Painel e, no menu Metas, a sua meta e o ranking da equipe em % (também no celular). O bônus de quem bateu a meta é lançado em Contas a pagar com um clique.'] },
   { v: '2026.11.04-17', itens: ['Aniversários e cashback: o administrador pode estornar um crédito dado (presente de aniversário ou cashback), informando o motivo. O que já foi usado não volta; estorna o que sobrou. Também na ficha do cliente (Clientes → Ver).',
     'Os cards do cashback (gerado no mês, em aberto, vence em 7 dias, vencido no mês) abrem o analítico ao clicar, com PDF e Excel. "Em aberto" passa a incluir os presentes de aniversário.'] },
   { v: '2026.11.04-16', itens: ['Recurso Premium "Aniversariantes e cashback": novo menu Aniversários e cashback. Lista de aniversariantes (hoje, próximos 7 dias, mês, próximo mês) com mensagem pronta para o WhatsApp e, se quiser, presente de aniversário em crédito com validade.',
@@ -5194,7 +5227,7 @@ function secaoSobre() {
     <div class="rbox ${MODO_SERVIDOR ? 'ok' : ''}"><small>Banco de dados</small><b>${MODO_SERVIDOR ? 'SQLite (servidor local)' : 'Navegador (IndexedDB)'}</b><span style="word-break:break-all">${MODO_SERVIDOR && srvInfo ? esc(srvInfo.banco) + ' · ' + fmtN(Math.round(srvInfo.tamanho / 1024)) + ' KB · servidor ' + esc(srvInfo.servidor) : '<span class="err">abra pelo atalho para usar o banco SQLite</span>'}</span></div></div>
     <div class="acoes" style="justify-content:flex-start;margin-top:10px"><button class="btn pri" data-act="verificarNuvem">Verificar atualização agora</button>${master() ? `<button class="btn ac" data-act="atualizarSistema">Tela de atualização${temVersaoNova() ? ' (versão ' + esc(versaoNuvem.versao) + ' disponível)' : ''}</button>` : ''}<button class="btn" data-act="verNovidades">Ver novidades</button></div>
     <p class="mut">Atualização pela nuvem: o sistema procura versão nova sozinho (ao abrir e a cada 3 horas) e avisa os administradores. <b>Só o usuário master (suporte) instala</b>, na tela "Atualização do sistema" (verificar, baixar, instalar com a própria senha e confirmação); o arquivo só é aceito com a assinatura digital da loja. ${versaoNuvem ? 'Última consulta: versão ' + esc(versaoNuvem.versao) + ' na nuvem.' : ''}</p></section>
-  <section class="card"><div class="cfg-cab"><h3>Atualizar sem internet (pacote do suporte)</h3><p class="mut">Os dados (produtos, vendas, clientes, financeiro) ficam no navegador deste computador e <b>não</b> são apagados ao atualizar.</p></div>
+  <section class="card"><div class="cfg-cab"><h3>Atualizar sem internet (pacote do suporte)</h3><p class="mut">Os dados (produtos, vendas, clientes, financeiro) ficam no banco de dados deste computador (ou no navegador, se o sistema não usa o servidor) e <b>não</b> são apagados ao atualizar.</p></div>
     <ol class="sg-dicas"><li>Faça <b>Exportar backup</b> (Backup e dados) e guarde o arquivo fora do computador.</li>
     <li>Copie para este computador a pasta <b>Instalar_Controle_Estoque</b> nova (pen drive, e-mail ou rede).</li>
     <li><b>Feche</b> a janela do sistema.</li>
@@ -5758,7 +5791,7 @@ const AJUDA_PASSOS = [
 const AJUDA_PERGUNTAS = [
   { p: 'Como digito valores em reais? O campo não aceita letra.', quem: 'todos', r: 'Os campos de dinheiro funcionam como a maquininha: digite só os números, sem vírgula, e eles entram pela direita. Para R$ 50,00 digite 5000; para R$ 1.234,50 digite 123450. Ao tocar num campo que já tem valor, ele fica todo selecionado: o primeiro número digitado substitui o valor. O Backspace apaga o último número. Letras, vírgula e ponto são ignorados. Ao trocar o desconto entre R$ e %, o número é refeito no formato novo. No desconto em %, digite o percentual normal (ex.: 10).' },
   { p: 'A venda saiu no nome do vendedor errado.', quem: 'adm', r: 'Em Vendas → Vendas realizadas, clique em vendedor na linha da venda, escolha o vendedor certo e informe o motivo. A comissão e a meta passam para ele; se a comissão do mês já foi fechada, a diferença entra como ajuste no próximo fechamento.' },
-  { p: 'A venda não entrou na meta do vendedor.', quem: 'adm', rec: 'metas', r: 'A meta conta as vendas feitas no usuário do vendedor (quem estava logado ao finalizar). Venda feita no usuário de outra pessoa entra na meta dessa pessoa. Vendas canceladas e devoluções saem da conta.' },
+  { p: 'A venda não entrou na meta do vendedor.', quem: 'adm', rec: 'metas', r: 'A meta conta as vendas pelo vendedor que atendeu (o escolhido na venda; se ninguém foi escolhido, quem estava no sistema). Se a venda saiu no nome errado, o administrador corrige em Vendas realizadas → Trocar vendedor. Vendas canceladas e devoluções saem da conta.' },
   { p: 'Dei um presente ou cashback por engano. Como desfaço?', quem: 'adm', rec: 'cashback', r: 'Em Aniversários e cashback, clique em Estornar presente na linha do cliente, ou abra Clientes → Ver e clique em estornar no crédito. Informe o motivo. Só volta o que ainda não foi usado; o estorno fica no extrato e no histórico.' },
   { p: 'O cashback do cliente sumiu.', quem: 'adm', rec: 'cashback', r: 'Provavelmente venceu: crédito com validade que não é usado a tempo vence sozinho e aparece no extrato do cliente como "Cashback vencido". Veja em Aniversários e cashback → Extrato do cashback.' },
   { p: 'Cancelei uma venda que tinha gerado cashback.', quem: 'adm', rec: 'cashback', r: 'O cashback daquela venda é estornado junto. A parte que já venceu não é descontada de novo. Se o cliente já usou o cashback, o saldo dele pode ficar negativo e é descontado da próxima vez. Na devolução de parte das peças, o estorno é proporcional (devolveu metade, estorna metade).' },
@@ -5767,7 +5800,7 @@ const AJUDA_PERGUNTAS = [
   { p: 'Não deixa fechar a comissão: diz que já existe comissão em parte do período.', quem: 'adm', r: 'Para não pagar duas vezes, o período fechado não pode cruzar outro já fechado do mesmo vendedor. Feche só os dias que faltam (ex.: se 01 a 30/11 já foi fechado, feche a partir de 01/12) ou reabra o fechamento anterior e feche tudo junto.' },
   { p: 'O desconto da promoção soma com o desconto da venda?', quem: 'todos', rec: 'promocoes', r: 'Sim. A peça já entra no carrinho com o preço da promoção, e o campo Desconto da venda é aplicado em cima do total, como sempre. Use com cuidado.' },
   { p: 'A promoção não apareceu no preço.', quem: 'todos', rec: 'promocoes', r: 'Confira em Promoções se ela está Ativa (a data de hoje está entre o início e o fim) e se o produto entra no filtro (tipo, marca, coleção ou códigos). Peças que já estavam no carrinho antes da promoção começar precisam ser tiradas e passadas de novo.' },
-  { p: 'Posso vender enquanto faço o inventário?', quem: 'adm', rec: 'inventario', r: 'Pode. Para cada produto, o sistema considera o que foi contado mais as vendas e entradas feitas depois da contagem dele. O ideal é não vender uma peça que ainda não foi contada; se vender, conte o produto de novo depois ou corrija a contagem.' },
+  { p: 'Posso vender enquanto faço o inventário?', quem: 'adm', rec: 'inventario', r: 'Pode. Para cada produto, o sistema compara o que foi contado com o estoque na hora da primeira leitura daquele produto (vendas e entradas depois disso são descontadas). O ideal é contar cada produto de uma vez, sem vender peça dele no meio. Se vender uma peça que ainda não tinha sido contada, use Corrigir na linha do produto e informe o total que está na loja agora mais o que foi vendido.' },
   { p: 'Li um código e apareceu "não faz parte deste inventário".', quem: 'todos', rec: 'inventario', r: 'O inventário foi aberto só para um tipo, marca ou coleção, e essa peça é de outro. Separe a peça e não conte.' },
   { p: 'A taxa da maquininha mudou. O que eu faço?', quem: 'adm', rec: 'taxas', r: 'Em Cartões a receber → Maquininhas e taxas, troque a taxa e clique em Salvar taxas. A taxa nova vale a partir das próximas vendas; as vendas já feitas continuam com a taxa da época.' },
   { p: 'Passei a venda com a maquininha ou as parcelas erradas.', quem: 'todos', rec: 'taxas', r: 'Peça ao administrador para cancelar a venda (Vendas → Vendas realizadas → Cancelar, na linha da venda) e faça de novo com a maquininha e as parcelas certas.' },
@@ -5793,6 +5826,7 @@ const AJUDA_PERGUNTAS = [
   { p: 'A venda com vale-troca entra nas vendas pelo valor total?', quem: 'todos', r: 'Sim: a venda vale o total das peças (é o que conta para relatório, comissão e meta), e a parte paga com vale-troca aparece em destaque verde na lista de vendas e no relatório. O cliente paga só a diferença, que é o TOTAL A PAGAR do recibo.' },
   { p: 'Onde vejo quanto de vale-troca o cliente ainda tem?', quem: 'todos', r: 'Em Vale-troca e créditos (menu ou botão em Clientes), ou em Clientes → Ver no cliente. Na venda, o aviso amarelo ao lado do cliente mostra o crédito disponível, e o recibo da venda que usou crédito mostra o saldo que ficou.' },
   { p: 'O cliente quer pagar com duas formas (ex.: Pix e cartão).', quem: 'todos', r: 'Em Pagamento, clique em + dividir com outra forma de pagamento e informe o valor de cada uma.' },
+  { p: 'Como acho o código da peça numa devolução?', quem: 'todos', r: 'Na via da loja do recibo de venda, do termo de condicional e do acerto, cada peça sai com o código embaixo do nome (<b>Cód. …</b>). Digite esse código em Trocas e devoluções. Na bobina, a via do cliente não mostra o código (no A4 a coluna Código aparece nas duas vias). Para sair a via da loja, imprima 2 vias (Configurações → Recibos e impressão → Vias por impressão).' },
   { p: 'Como mando o recibo pelo WhatsApp?', quem: 'todos', r: 'No recibo da venda, clique em WhatsApp (PDF). O sistema gera o PDF do recibo para enviar ao cliente.' },
   { p: 'O cliente quer trocar mas não tem o recibo.', quem: 'todos', r: 'Em Trocas e devoluções, digite ou passe o leitor na etiqueta da peça (ou parte da descrição, ou o nome do cliente) e clique em Buscar venda: aparecem as vendas com aquela peça. Em Vendas → Vendas realizadas também há o campo Buscar.' },
   { p: 'Dá para apagar um vale-troca lançado errado?', quem: 'adm', r: 'Não. O vale-troca é dinheiro do cliente e só baixa quando ele usa numa compra. Se a troca foi registrada errada, o caminho é o cliente usar o crédito numa venda. Cashback e presente de aniversário (dados pela loja) ainda podem ser estornados, com motivo.' },
@@ -5986,7 +6020,8 @@ function salvarTiposDaTela() {
   if (!$('#tp-lista')) return '';
   const l = lerTiposTela(), e = conferirTipos(l); if (e) return e;
   let renomeados = 0;
-  l.forEach(t => { if (t.orig && t.orig !== t.nome) db.produtos.forEach(p => { if (p.tipo === t.orig) { p.tipo = t.nome; renomeados++; } }); });
+  const novo = new Map(l.filter(t => t.orig && t.orig !== t.nome).map(t => [t.orig, t.nome]));   // renomeia todos de uma vez (troca A↔B funciona)
+  db.produtos.forEach(p => { if (novo.has(p.tipo)) { p.tipo = novo.get(p.tipo); renomeados++; } });
   const antes = JSON.stringify(tiposConfig()); db.config.tipos = l.map(({ nome, prefixo, grade }) => ({ nome, prefixo, grade }));
   if (JSON.stringify(db.config.tipos) !== antes) registrar('Tipos de peça e grades alterados', db.config.tipos.map(t => t.nome).join(', ') + (renomeados ? ` · ${renomeados} produto(s) com tipo renomeado` : ''));
   aplicarTipos(); return '';
@@ -6063,9 +6098,10 @@ ACT.fecharCaixa = () => {
 };
 ACT.confirmarFechamento = () => {
   const c = caixaAberto(); if (!c) return;
+  if ($$('.cx-cont').some(i => !i.value.trim())) return aviso('Preencha o valor contado de todas as formas (digite 0 se não houve nada).', 'erro');
   const contado = {}; $$('.cx-cont').forEach(i => { contado[i.dataset.forma] = r2(num(i.value || '0')); });
   c.fechamento = { em: agora(), por: eu.nome, contado, obs: ($('#cx-obs') || {}).value || '' };
-  const r = resumoCaixa(c); c.fechamento.resumo = { total: r.total, nVendas: r.nVendas, vendas: r.vendas, receb: r.receb, outras: r.outras, devol: r.devol, pagas: r.pagas, sangria: r.sangria, suprimento: r.suprimento };
+  const r = resumoCaixa(c); c.fechamento.resumo = { total: r.total, nVendas: r.nVendas, vendas: r.vendas, receb: r.receb, outras: r.outras, devol: r.devol, devolPix: r.devolPix, pagas: r.pagas, sangria: r.sangria, suprimento: r.suprimento };
   c.fechamento.esperado = r.esperado; c.fechamento.diferenca = {}; FORMAS_CAIXA.forEach(f => { c.fechamento.diferenca[f] = r2((contado[f] || 0) - r.esperado[f]); });
   const dif = r2(FORMAS_CAIXA.reduce((s, f) => s + c.fechamento.diferenca[f], 0));
   registrar('Caixa fechado', `Caixa nº ${nDoc(c.id)} · vendas ${fmtR(r.total)} · diferença ${fmtR(dif)}`); salvar(); fecharModal(); render();
@@ -6084,7 +6120,8 @@ function relCaixaHTML(c) {
 // movimentação do caixa em ordem de horário, com o saldo de dinheiro linha a linha
 function movimentosCaixa(c) {
   const l = [{ ts: c.abertura.em, tipo: 'Abertura', desc: 'Troco inicial · ' + c.abertura.por, forma: 'Dinheiro', valor: c.abertura.valor }];
-  vendasValidas().filter(v => noCaixa(v.data, c)).forEach(v => pagsVenda(v).forEach(p => l.push({ ts: v.data, tipo: 'Venda', desc: `Venda nº ${nDoc(v.id)} · ${v.cliente || 'Consumidor'} · ${v.usuario || ''}`, forma: p.forma, valor: p.valor })));
+  const depoisFech = v => v.cancelada && c.fechamento && String(v.canceladaEm || '') > c.fechamento.em;   // cancelada só depois que este caixa fechou
+  db.vendas.filter(v => (!v.cancelada || depoisFech(v)) && noCaixa(v.data, c)).forEach(v => pagsVenda(v).forEach(p => l.push({ ts: v.data, tipo: 'Venda', desc: `Venda nº ${nDoc(v.id)} · ${v.cliente || 'Consumidor'} · ${v.usuario || ''}${depoisFech(v) ? ` (cancelada em ${fmtDH(v.canceladaEm)}, depois do fechamento)` : ''}`, forma: p.forma, valor: p.valor })));
   db.receber.filter(x => x.recebidoEm && noCaixa(x.recebidoEm, c)).forEach(x => l.push({ ts: x.recebidoEm, tipo: 'Recebimento', desc: `${x.cliente || ''} · parcela ${x.parcela}/${x.de}`, forma: x.forma, valor: x.valorRecebido || x.valor }));
   devolucoesCaixa(c).forEach(d => l.push({ ts: d.ts, tipo: 'Devolução', desc: d.desc, forma: d.forma, valor: -(d.valor || 0) }));
   db.pagar.filter(p => p.pagoTs && p.forma === 'Dinheiro' && noCaixa(p.pagoTs, c)).forEach(p => l.push({ ts: p.pagoTs, tipo: 'Conta paga', desc: p.descricao || '', forma: 'Dinheiro', valor: -(p.valorPago || p.valor) }));
@@ -6233,92 +6270,10 @@ async function restaurarLogs(l) {
 const categoriaEv = ev => /entrou|saiu|senha|bloque|inexistente|desativado|administrador criado/i.test(ev) ? 'Acesso' : /backup|restaur|apagad|cópia|criptograf|conferência/i.test(ev) ? 'Backup e dados' : /atualiz|versão/i.test(ev) ? 'Sistema' : /comiss/i.test(ev) ? 'Comissões' : /foto|estoque|produto|planilha/i.test(ev) ? 'Estoque' : /regras|segurança|configura|aparência/i.test(ev) ? 'Configurações' : 'Outros';
 const _registrarBase = registrar;
 registrar = function (ev, det, quem) { _registrarBase(ev, det, quem); gravarLog(categoriaEv(ev), ev, det, quem); };
+// ações que existiam neste ponto: só elas (e as do catálogo ACOES_LOG) ganham o registro automático, como sempre foi;
+// as travas no fim do script valem para todas
+const ACOES_COM_LOG = new Set(Object.keys(ACT));
 
-/* catálogo das ações: [categoria, descrição, registrar sempre (mesmo sem gravar dados)] */
-const ACOES_LOG = {
-  cxExtrato: ['Consultas', 'Extrato do caixa consultado', 1],
-  verCaixa: ['Consultas', 'Comprovante de caixa consultado', 1], verMovCaixa: ['Consultas', 'Movimentação do caixa consultada', 1], cxParcial: ['Consultas', 'Leitura parcial do caixa', 1], cxCard: ['Consultas', 'Detalhe do caixa consultado', 1],
-  atualizarSistema: ['Sistema', 'Abriu a tela de atualização'], atBaixar: ['Sistema', 'Pediu o download da atualização'], atInstalar: ['Sistema', 'Pediu a instalação da atualização'], atDescartar: ['Sistema', 'Descartou o download da atualização'], abrirVersaoNova: ['Sistema', 'Abriu a versão nova'],
-  finalizarVenda: ['Vendas', 'Venda finalizada'], confirmarCancelamento: ['Vendas', 'Venda cancelada'], verVenda: ['Consultas', 'Recibo de venda consultado', 1],
-  saidaCond: ['Condicionais', 'Condicional registrada (saída)'], confirmarAcerto: ['Condicionais', 'Acerto de condicional'], verCond: ['Consultas', 'Termo de condicional consultado', 1], verAcerto: ['Consultas', 'Acerto de condicional consultado', 1],
-  confirmarTroca: ['Trocas', 'Troca / devolução registrada'], verTroca: ['Consultas', 'Troca consultada', 1],
-  salvarCliente: ['Clientes', 'Cliente cadastrado / alterado'], confirmarExclusaoCliente: ['Clientes', 'Cliente excluído'], verCliente: ['Consultas', 'Ficha de cliente consultada', 1],
-  confirmarEntrada: ['Estoque', 'Entrada de mercadoria'], confirmarExclusaoEntrada: ['Estoque', 'Entrada excluída'], salvarProduto: ['Estoque', 'Produto cadastrado / alterado'], confirmarExclusaoProd: ['Estoque', 'Produto(s) excluído(s)'],
-  inativarProdutos: ['Estoque', 'Produto(s) inativado(s)'], salvarAjuste: ['Estoque', 'Estoque ajustado'], confirmarPlanilha: ['Estoque', 'Planilha de estoque importada'], confirmarXml: ['Estoque', 'XML de nota fiscal importado'],
-  verEntrada: ['Consultas', 'Entrada consultada', 1], histProduto: ['Consultas', 'Histórico de produto consultado', 1], verFoto: ['Consultas', 'Foto de produto consultada', 1],
-  confirmarParcela: ['Financeiro', 'Título / parcela recebida'], confirmarEstornoRec: ['Financeiro', 'Recebimento estornado'], salvarTituloRec: ['Financeiro', 'Título a receber lançado'], confirmarExcluirTituloRec: ['Financeiro', 'Título a receber excluído'],
-  salvarConta: ['Financeiro', 'Conta a pagar lançada / alterada'], confirmarPagto: ['Financeiro', 'Conta a pagar paga'], confirmarPagtoLote: ['Financeiro', 'Contas a pagar pagas (lote)'], confirmarEstornoPag: ['Financeiro', 'Pagamento estornado'], confirmarExcluirConta: ['Financeiro', 'Conta a pagar excluída'],
-  pixVenda: ['Vendas', 'QR Code Pix da venda gerado', 1], copiarCod: ['Financeiro', 'Código de boleto/Pix copiado', 1],
-  comExtrato: ['Consultas', 'Extrato de comissão consultado', 1],
-  salvarUsuario: ['Usuários', 'Usuário criado / alterado'],
-  salvarConfig: ['Configurações', 'Configurações alteradas'], salvarTema: ['Configurações', 'Aparência alterada'], salvarBackupAuto: ['Configurações', 'Agendamento do backup alterado'],
-  exportar: ['Backup e dados', 'Backup exportado', 1], backupAgora: ['Backup e dados', 'Backup feito manualmente', 1], baixarSnap: ['Backup e dados', 'Cópia interna baixada', 1], confirmarImport: ['Backup e dados', 'Backup restaurado'], confirmarZerar: ['Backup e dados', 'Todos os dados apagados'],
-  imprimirDoc: ['Documentos', 'Documento impresso', 1], docPdf: ['Documentos', 'PDF de documento gerado', 1], docWhats: ['Documentos', 'Documento enviado pelo WhatsApp (PDF)', 1], docImagem: ['Documentos', 'Documento copiado como imagem', 1],
-  imprimirRel: ['Documentos', 'Relatórios impressos', 1], imprimirFin: ['Documentos', 'Financeiro impresso', 1], imprimirTitulos: ['Documentos', 'Relatório de títulos impresso', 1], imprimirPagar: ['Documentos', 'Relatório de contas a pagar impresso', 1],
-  imprimirCompra: ['Documentos', 'Lista de compra impressa', 1], imprimirReposicao: ['Documentos', 'Pedido de reposição impresso', 1], imprimirEtq: ['Documentos', 'Etiquetas impressas', 1], imprimirUmaVia: ['Documentos', 'Documento impresso', 1],
-  relPdf: ['Documentos', 'Relatório de estoque em PDF', 1], relXlsx: ['Documentos', 'Relatório de estoque em Excel', 1], comPdf: ['Documentos', 'Comissões em PDF', 1], comXlsx: ['Documentos', 'Comissões em Excel', 1], comExtPdf: ['Documentos', 'Extrato de comissão em PDF', 1], comExtXlsx: ['Documentos', 'Extrato de comissão em Excel', 1],
-  exportarCSV: ['Documentos', 'Estoque exportado (CSV)', 1], csvTitulos: ['Documentos', 'Títulos exportados (CSV)', 1], csvPagar: ['Documentos', 'Contas a pagar exportadas (CSV)', 1], csvAuditoria: ['Documentos', 'Registro exportado (CSV)', 1], modeloPlanilha: ['Documentos', 'Modelo de planilha baixado', 1],
-  ir: ['Navegação', 'Abriu a tela', 1], voltar: ['Navegação', 'Voltou para a tela anterior', 1], finAba: ['Navegação', 'Abriu a aba do Financeiro', 1], cfgAba: ['Navegação', 'Abriu a aba das Configurações', 1], verAbaixo: ['Navegação', 'Abriu a lista de compra', 1]
-};
-// ações que já gravam o próprio registro por dentro (não duplicar)
-const LOG_PROPRIO = ['abrirCaixa', 'confirmarMovCaixa', 'confirmarFechamento', 'confirmarReabertura', 'login', 'sair', 'criarAdmin', 'salvarMinhaSenha', 'comConfirmar', 'comConfReabrir', 'ativarCripto', 'digitarSenhaBk', 'confirmarSemCripto', 'salvarSeguranca', 'conferirDados', 'abrirMesmoAssim'];
-const NAO_LOGAR = ['movCaixa', 'fecharCaixa', 'reabrirCaixa', 'fecharModal', 'addItem', 'tirarItem', 'addPag', 'tirarPag', 'paleta', 'temaPadrao', 'tirarLogo', 'tirarLogoTela', 'comAddFaixa', 'comTirarFaixa', 'camAbrir', 'camFechar', 'camCapturar', 'fotoRemover', 'relModo', 'abrirArquivoCripto'];
-const tituloModal = () => { const h = $('#modal h3'); return h ? h.textContent.trim() : ''; };
-const porId = (l, el) => el && el.dataset && el.dataset.id ? l.find(x => x.id === +el.dataset.id) : null;
-// detalhe calculado ANTES da ação (o registro pode deixar de existir depois)
-const DET_ANTES = {
-  confirmarCancelamento: el => { const v = porId(db.vendas, el); return v ? `Venda nº ${nDoc(v.id)} · ${fmtR(v.total)} · ${v.cliente || 'consumidor'} · motivo: ${($('#cv-motivo') || {}).value || ''}` : ''; },
-  verVenda: el => { const v = porId(db.vendas, el); return v ? `Venda nº ${nDoc(v.id)} · ${fmtR(v.total)}` : ''; },
-  confirmarExclusaoCliente: el => { const c = porId(db.clientes, el); return c ? c.nome + ' · ' + (c.telefone || '') : ''; },
-  verCliente: el => { const c = porId(db.clientes, el); return c ? c.nome : ''; },
-  confirmarExclusaoEntrada: el => { const e = porId(db.entradas, el); return e ? `Entrada nº ${nDoc(e.id)} · ${e.fornecedor || ''} · ${fmtR(e.total)}` : ''; },
-  confirmarExcluirConta: el => { const p = porId(db.pagar, el); return p ? `${p.descricao} · ${fmtR(p.valor)}` : ''; },
-  confirmarPagto: el => { const p = porId(db.pagar, el); return p ? `${p.descricao} · ${fmtR(p.valor)} · pago ${($('#pp-valor') || {}).value || ''} (${($('#pp-forma') || {}).value || ''})` : ''; },
-  confirmarEstornoPag: el => { const p = porId(db.pagar, el); return p ? `${p.descricao} · ${fmtR(valPag(p))}` : ''; },
-  confirmarExcluirTituloRec: el => { const r = porId(db.receber, el); return r ? `${origemRec(r)} · ${r.cliente} · ${fmtR(r.valor)}` : ''; },
-  confirmarParcela: el => { const r = porId(db.receber, el); return r ? `${origemRec(r)} · ${r.cliente} · parcela ${r.parcela}/${r.de} · ${fmtR(r.valor)} · recebido ${($('#rp-valor') || {}).value || ''} (${($('#rp-forma') || {}).value || ''})` : ''; },
-  confirmarEstornoRec: el => { const r = porId(db.receber, el); return r ? `${origemRec(r)} · ${r.cliente} · ${fmtR(valRec(r))}` : ''; },
-  salvarProduto: () => [$('#fp-tipo'), $('#fp-desc'), $('#fp-marca'), $('#fp-cor')].map(x => x ? x.value : '').filter(Boolean).join(' · ') + (($('#fp-preco') || {}).value ? ' · R$ ' + $('#fp-preco').value : ''),
-  salvarAjuste: el => { const p = porId(db.produtos, el); return p ? `${p.codigo} ${nomeCompleto(p)} · estoque antes: ${p.estoque}` : ''; },
-  salvarCliente: () => ($('#fc-nome') || {}).value || '', salvarUsuario: () => ($('#fu-login') || {}).value || '', salvarConta: () => [($('#np-desc') || {}).value, ($('#np-valor') || {}).value].filter(Boolean).join(' · R$ '),
-  confirmarExclusaoProd: () => tituloModal(), confirmarZerar: () => `manter empresa: ${($('#zr-cfg') || {}).checked ? 'sim' : 'não'} · manter usuários: ${($('#zr-usu') || {}).checked ? 'sim' : 'não'}`,
-  imprimirDoc: () => tituloModal() + ' · ' + (($('#doc-vias') || {}).value || db.config.vias || 2) + ' via(s)', docPdf: () => tituloModal(), docImagem: () => tituloModal(),
-  docWhats: () => tituloModal() + (docInfo.tel ? ' · para ' + docInfo.tel : ''),
-  ir: el => nomeNav(el.dataset.v), finAba: el => nomeNav('financeiro:' + el.dataset.v), cfgAba: el => nomeNav('config:' + el.dataset.v), voltar: () => pilhaNav.length ? nomeNav(pilhaNav[pilhaNav.length - 1]) : '',
-  relPdf: el => (REL_EST[el.dataset.k] ? REL_EST[el.dataset.k](modoRel(el.dataset.k)).titulo + ' · ' + modoRel(el.dataset.k) : ''), relXlsx: el => (REL_EST[el.dataset.k] ? REL_EST[el.dataset.k](modoRel(el.dataset.k)).titulo + ' · ' + modoRel(el.dataset.k) : ''),
-  comExtrato: el => { const u = porId(db.usuarios, el); return u ? u.nome + ' · ' + periodoTxt2(periodoCom().de, periodoCom().ate) : ''; },
-  comPdf: () => periodoTxt2(periodoCom().de, periodoCom().ate), comXlsx: () => periodoTxt2(periodoCom().de, periodoCom().ate),
-  pixVenda: () => fmtR(totalVenda())
-};
-// detalhe calculado DEPOIS (registros novos)
-const COLS_LOG = [['vendas', v => `Venda nº ${nDoc(v.id)} · ${fmtR(v.total)} · ${pecasV(v)} peça(s) · ${v.cliente || 'consumidor'} · ${v.pagamento || ''}`], ['condicionais', c => `Condicional nº ${nDoc(c.id)} · ${c.cliente} · ${c.itens.reduce((s, i) => s + i.qtd, 0)} peça(s)`],
-  ['trocas', t => `Troca nº ${nDoc(t.id)} · ${fmtR(t.valor)} · ${t.cliente || ''} · ${destTroca(t)}`], ['entradas', e => `Entrada nº ${nDoc(e.id)} · ${e.fornecedor || ''} · ${e.itens.reduce((s, i) => s + i.qtd, 0)} peça(s) · ${fmtR(e.total)}`],
-  ['clientes', c => 'Cliente ' + c.nome], ['produtos', p => p.codigo], ['receber', r => `${origemRec(r)} ${r.parcela}/${r.de} · ${fmtR(r.valor)}`], ['pagar', p => `${p.descricao} · ${fmtR(p.valor)}`]];
-Object.keys(ACT).forEach(k => {
-  if (LOG_PROPRIO.indexOf(k) >= 0 || NAO_LOGAR.indexOf(k) >= 0) return;
-  const f = ACT[k], meta = ACOES_LOG[k] || ['Outros', k.replace(/([A-Z])/g, ' $1').toLowerCase()];
-  ACT[k] = el => {
-    const antes = salvamentos, ultimos = {}; COLS_LOG.forEach(([c]) => { ultimos[c] = db[c] ? db[c].length : 0; });
-    let det = ''; try { det = DET_ANTES[k] ? DET_ANTES[k](el) : el && el.dataset && el.dataset.id ? 'nº ' + el.dataset.id : ''; } catch (e) { }
-    const fim = () => {
-      if (!meta[2] && salvamentos === antes) return;
-      let novos = [];
-      try { COLS_LOG.forEach(([c, txt]) => { if (db[c] && db[c].length > ultimos[c]) { const l = db[c].slice(ultimos[c]); novos.push(c === 'produtos' && l.length > 3 ? `${l.length} produtos (${l.slice(0, 3).map(txt).join(', ')}…)` : l.map(txt).join(' | ')); } }); } catch (e) { }
-      const txt = (novos.length && /^salvar/.test(k) ? novos : [det].concat(novos)).filter(Boolean).join(' · ');   // cadastro novo: o registro criado já diz tudo
-      gravarLog(meta[0], meta[1], txt);
-      if (!meta[2] && meta[0] !== 'Navegação') { _registrarBase(meta[1], txt.slice(0, 300)); salvar(); }
-    };
-    const r = f(el); if (r && typeof r.then === 'function') return r.then(x => { fim(); return x; }); fim(); return r;
-  };
-});
-// modo consulta (licença vencida): bloqueia o que grava vendas e movimentações; consultas, backup e configurações continuam
-Object.keys(ACOES_LOG).filter(k => ['Vendas', 'Condicionais', 'Trocas', 'Clientes', 'Estoque', 'Financeiro', 'Comissões'].indexOf(ACOES_LOG[k][0]) >= 0 && !ACOES_LOG[k][2] && ACT[k]).forEach(k => {
-  const f = ACT[k];
-  ACT[k] = el => licencaBloqueada() ? aviso('Licença vencida: o sistema está em modo consulta e não registra vendas nem movimentações. Fale com a P.A.S Soluções Tecnológicas para renovar.', 'erro') : f(el);
-});
-// caixa obrigatório: venda e acerto de condicional só com o caixa aberto
-['finalizarVenda', 'confirmarAcerto'].forEach(k => { const f = ACT[k]; ACT[k] = el => db.config.caixaObrig && !caixaAberto() ? aviso('Abra o caixa antes de vender (menu Caixa).', 'erro') : f(el); });
-['finalizarVenda', 'confirmarAcerto'].forEach(k => { const f = ACT[k]; ACT[k] = el => { vencerCreditos(); return f(el); }; });   // crédito vencido não pode ser usado
 
 /* tela Histórico de logs */
 const CATS_LOG = ['Acesso', 'Vendas', 'Condicionais', 'Trocas', 'Clientes', 'Estoque', 'Financeiro', 'Comissões', 'Usuários', 'Configurações', 'Backup e dados', 'Documentos', 'Consultas', 'Navegação', 'Sistema', 'Outros'];
@@ -6637,12 +6592,12 @@ const escopoTxt = inv => { const e = inv.escopo || {}; return [e.tipo && 'tipo '
 let invAba = 'dif', invDesconhecidos = [];
 function linhasInv(inv) {
   const cont = new Map();
-  (db.contagens || []).forEach(c => { if (c.inv !== inv.id) return; const x = cont.get(c.prod) || { q: 0, ult: '' }; x.q += c.qtd; if (c.em > x.ult) x.ult = c.em; cont.set(c.prod, x); });
+  (db.contagens || []).forEach(c => { if (c.inv !== inv.id) return; const x = cont.get(c.prod) || { q: 0, ult: '', ini: '' }; x.q += c.qtd; if (c.em > x.ult) x.ult = c.em; if (!c.correcao && (!x.ini || c.em < x.ini)) x.ini = c.em; cont.set(c.prod, x); });
   const movs = new Map(); (db.movs || []).forEach(m => { if (m.data >= inv.criado) (movs.get(m.prod) || movs.set(m.prod, []).get(m.prod)).push(m); });
   const ps = db.produtos.filter(p => noEscopoInv(inv, p) || cont.has(p.id)), ord = new Map(ordenar(ps.slice()).map((p, i) => [p.id, i]));
   return ps.map(p => {
-    const c = cont.get(p.id), ate = c ? c.ult : '9999';
-    const depois = (movs.get(p.id) || []).filter(m => m.data > ate).reduce((s, m) => s + m.qtd, 0);   // movimentos depois da contagem do produto
+    const c = cont.get(p.id), ate = c ? (c.ini || c.ult) : '9999';
+    const depois = (movs.get(p.id) || []).filter(m => m.data > ate).reduce((s, m) => s + m.qtd, 0);   // movimentos depois da 1ª leitura do produto (a correção não muda essa hora)
     const esp = p.estoque - depois, q = c ? c.q : 0;
     return { p, esp, cont: q, contado: !!c, dif: q - esp, depois, ult: c ? c.ult : '' };
   }).sort((a, b) => ord.get(a.p.id) - ord.get(b.p.id));
@@ -6710,12 +6665,18 @@ function contarInv(cod, qtd) {
 }
 ACT.invLer = () => {
   const inp = $('#inv-cod'), q = Math.max(1, int(($('#inv-qtd') || {}).value) || 1), cod = inp.value.trim(); if (!cod) return;
+  if (q > 999) { const qi = $('#inv-qtd'); if (qi) qi.value = 1; return aviso('Quantidade acima de 999: confira se o código não foi lido no campo de quantidade.', 'erro'); }
   const r = contarInv(cod, q);
   render(); const i2 = $('#inv-cod'); if (i2) { i2.value = ''; i2.focus(); }
   const m = $('#inv-msg'); if (m) m.innerHTML = r.erro ? `<b class="err">${esc(r.erro)}</b>` : `<b class="ok">✓ ${esc(nomeCompleto(r.p))}</b> · contado até agora: <b>${r.total}</b>`;
   if (r.erro) aviso(r.erro.replace(/^./, c => c.toUpperCase()) + '.', 'erro');
 };
-ACT.invDesfazer = el => { db.contagens = (db.contagens || []).filter(c => c.id !== el.dataset.id); salvar(); render(); aviso('Leitura desfeita.', 'ok'); };
+ACT.invDesfazer = el => {
+  const c = (db.contagens || []).find(x => x.id === el.dataset.id); if (!c) return;
+  if (!adm() && c.por !== eu.nome) return aviso('Só quem fez a leitura ou o administrador pode desfazer.', 'erro');
+  db.contagens = db.contagens.filter(x => x !== c); const p = prod(c.prod);
+  registrar('Leitura do inventário desfeita', `${p ? p.codigo : c.prod} · ${c.qtd} peça(s) · lida por ${c.por}`); salvar(); render(); aviso('Leitura desfeita.', 'ok');
+};
 ACT.invCorrigir = el => {
   const inv = invAberto(), l = inv && linhasInv(inv).find(x => x.p.id === +el.dataset.id); if (!l) return;
   abrirModal('Corrigir contagem', `<p><b>${esc(nomeCompleto(l.p))}</b><br>Contado até agora: <b>${l.cont}</b> · esperado: ${l.esp}</p><label>Quantidade certa<input id="ic-q" type="number" min="0" value="${l.cont}" class="qtd"></label>`,
@@ -6856,6 +6817,7 @@ ACT.promoSalvar = el => {
   if (!ativos().some(p => promoValePara(d, p))) return aviso('Nenhum produto ativo entra nesta promoção. Confira o filtro ou os códigos.', 'erro');
   db.promocoes = db.promocoes || [];
   let x = db.promocoes.find(p => p.id === +el.dataset.id);
+  if (x && sitPromo(x) === 'ativa' && d.inicio !== x.inicio) return aviso('Promoção já valendo: dá para mudar o fim, mas não o início. Para outro período, encerre esta e crie outra.', 'erro');
   if (x) { Object.assign(x, d, { alterada: agora(), alteradaPor: eu.nome }); registrar('Promoção alterada', `${x.nome}: ${fmtDec(x.pct)}% de ${fmtDia(x.inicio)} a ${fmtDia(x.fim)} (${alvoTxt(x)})`); }
   else { x = Object.assign({ id: db.seq.promo = (db.seq.promo || 0) + 1, criado: agora(), por: eu.nome }, d); db.promocoes.push(x); registrar('Promoção criada', `${x.nome}: ${fmtDec(x.pct)}% de ${fmtDia(x.inicio)} a ${fmtDia(x.fim)} (${alvoTxt(x)})`); }
   salvar(); fecharModal(); render(); aviso(sitPromo(x) === 'ativa' ? 'Promoção salva e já valendo.' : 'Promoção agendada para ' + fmtDia(x.inicio) + '.', 'ok');
@@ -6924,15 +6886,22 @@ function vencerCreditos(cid) {
   return n;
 }
 const venceEm = (cid, dias) => lotesCredito(cid).filter(l => l.resto > 0 && l.validade && l.validade <= somaDias(dias));
+// data da NF-e: aceita aaaa-mm-dd ou dd/mm/aaaa; qualquer outra coisa vira vazio (a conta usa a data de hoje)
+function dataXml(t) {
+  t = String(t || '').trim(); let m = t.match(/^(\d{4})-(\d{2})-(\d{2})/); if (!m) { const b = t.match(/^(\d{2})\/(\d{2})\/(\d{4})$/); if (b) m = [0, b[3], b[2], b[1]]; }
+  if (!m) return ''; const d = `${m[1]}-${m[2]}-${m[3]}`, o = new Date(d + 'T12:00:00');
+  return isNaN(o) || o.toISOString().slice(0, 10) !== d ? '' : d;
+}
 function gerarCashback(v, pg) {
   const f = cfgFid(); if (!temRecurso('cashback') || !f.ativo || !pg.cl) return;
-  const base = r2(v.total - (pg.cred || 0)); if (!(base > 0) || base < num(f.minimo)) return;
+  const prazo = pagsVenda(v).filter(p => p.forma === CREDIARIO).reduce((s, p) => s + (+p.valor || 0), 0);   // crediário ainda não foi pago: não gera cashback
+  const base = r2(v.total - (pg.cred || 0) - prazo); if (!(base > 0) || base < num(f.minimo)) return;
   const val = r2(base * num(f.pct) / 100); if (!(val > 0)) return;
   db.creditos.push({ id: db.seq.cred++, data: agora(), clienteId: pg.cl.id, valor: val, ref: 'Cashback da venda nº ' + nDoc(v.id), cashback: true, validade: somaDias(int(f.dias) || 60), venda: v.id, usuario: eu.nome });
   v.cashback = { valor: val, validade: somaDias(int(f.dias) || 60) };
 }
-// frac: parte da venda devolvida (1 ou vazio = venda inteira). Só estorna o que ainda está no lote do cashback:
-// o que já venceu ou foi usado não é descontado de novo. Devolve o valor estornado.
+// frac: parte da venda devolvida (1 ou vazio = venda inteira). A parte do cashback que já venceu não é descontada de novo;
+// a que o cliente já usou é cobrada (o saldo pode ficar negativo). Devolve o valor estornado.
 function estornarCashback(v, frac, motivo) {
   const g = db.creditos.find(c => c.cashback && c.venda === v.id && c.valor > 0); if (!g) return 0;
   const ja = -db.creditos.filter(c => c.estornoDe === g.id).reduce((s, c) => s + c.valor, 0), falta = r2(g.valor - ja);
@@ -7157,6 +7126,7 @@ ACT.metaSalvar = () => {
     const nome = tr.querySelector('b').textContent;
     if (fx.some((f, i) => i && f.valor <= fx[i - 1].valor)) erro = erro || `${nome}: cada faixa precisa ter um valor de vendas maior que a anterior.`;
     if (fx.some((f, i) => i && f.bonus < fx[i - 1].bonus)) erro = erro || `${nome}: o bônus de uma faixa maior não pode ser menor que o da anterior.`;
+    if ([0, 1, 2, 3].some(k => { const b = tr.querySelector(`.mt-bt[data-k="${k}"]`), v = tr.querySelector(`.mt-fb[data-k="${k}"]`); return b && b.value === 'pct' && v && num(v.value) > 100; })) erro = erro || `${nome}: o bônus em % não pode passar de 100%.`;
     return { tr, fx };
   });
   if (erro) return aviso(erro, 'erro');
@@ -7229,7 +7199,8 @@ async function conferePin(u, v) {
   const s = Object.assign({}, u);   // confere numa cópia: não converte nem altera a senha de outra pessoa
   return (await conferirSenha(s, v)) ? 'senha' : '';
 }
-const ERROS_PIN = {};
+const ERROS_PIN = (() => { try { return JSON.parse(sessionStorage.getItem(CHAVE + '.pin') || '{}'); } catch (e) { return {}; } })();
+const guardarErrosPin = () => { try { sessionStorage.setItem(CHAVE + '.pin', JSON.stringify(ERROS_PIN)); } catch (e) { } };
 ACT.pinConfirmar = async el => {
   const u = db.usuarios.find(x => x.id === +el.dataset.id), v = ($('#pin-v') || {}).value || ''; if (!u) return;
   const e = ERROS_PIN[u.id] || { n: 0, ate: 0 };
@@ -7237,11 +7208,11 @@ ACT.pinConfirmar = async el => {
   const como = await conferePin(u, v);
   if (!como) {
     e.n++; if (e.n >= 5) { e.n = 0; e.ate = Date.now() + 5 * 60000; registrar('Confirmação de vendedor bloqueada por 5 minutos', u.nome + ' (5 tentativas erradas)'); }
-    ERROS_PIN[u.id] = e; registrar('PIN/senha errada ao confirmar vendedor', u.nome); salvar();
+    ERROS_PIN[u.id] = e; guardarErrosPin(); registrar('PIN/senha errada ao confirmar vendedor', u.nome); salvar();
     const i = $('#pin-v'); if (i) { i.value = ''; i.focus(); }
     return aviso(!u.pinHash && u.trocarSenha ? `${u.nome} ainda não tem PIN nem senha própria: a senha provisória não vale.` : 'PIN ou senha incorreto.', 'erro');
   }
-  delete ERROS_PIN[u.id];
+  delete ERROS_PIN[u.id]; guardarErrosPin();
   registrar('Vendedor confirmado', `${u.nome} com ${como}${u.id !== eu.id ? ' (logado: ' + eu.nome + ')' : ''}`);
   pinOk = { uid: u.id, tipo: el.dataset.tipo, em: Date.now() }; fecharModal(); ACT[el.dataset.acao]();
 };
@@ -7287,7 +7258,7 @@ const MANUAL = [
   { id: 'visao', t: 'Visão geral e perfis de acesso', h: `
     <p>O sistema roda no computador do caixa: um servidor local grava tudo no banco <code>dados\\loja.sqlite</code> e o Edge abre a tela pelo atalho <b>Controle de Estoque</b>. Celulares acessam pelo Wi-Fi da loja quando o recurso Premium está liberado.</p>
     <table class="tb mn-tb"><thead><tr><th>Perfil</th><th>O que faz</th><th>Quem deve ter</th></tr></thead><tbody>
-      <tr><td><b>Vendedor</b></td><td>Vende, faz condicional, troca, cadastra cliente, abre/fecha caixa (fechamento cego se configurado), consulta produtos, vê a própria meta.</td><td>Equipe de vendas</td></tr>
+      <tr><td><b>Vendedor</b></td><td>Vende, faz condicional, troca, cadastra cliente, abre/fecha caixa (fechamento cego se configurado), consulta produtos, conta o inventário, vê a própria meta e o ranking da equipe em %.</td><td>Equipe de vendas</td></tr>
       <tr><td><b>Administrador</b></td><td>Tudo do vendedor + produtos, entradas, financeiro, comissões, metas, promoções, relatórios, usuários, configurações, licença.</td><td>Dono e gerente (o mínimo de pessoas)</td></tr>
       <tr><td><b>Master (suporte)</b></td><td>Tudo do administrador + instalar atualizações, este manual, cadastrar outros masters. Não aparece como vendedor nas metas.</td><td>Só o suporte (P.A.S)</td></tr></tbody></table>
     <p class="mn-dica">Regra: nunca entregue a senha do master à loja. Enquanto não existe master, um administrador consegue criar o primeiro; depois disso, só um master cria outro.</p>
@@ -7367,6 +7338,7 @@ const MANUAL = [
     <h4>Vendas</h4><p>Leitor ou busca → carrinho → vendedor (PIN se não for quem está logado) → cliente → pagamento (bandeira, maquininha e parcelas no cartão) → finalizar e recibo.</p>${mnP('vendas', 'Venda com promoção, crédito do cliente e cartão Visa 2x.')}
     <h4>Caixa</h4><p>Abertura com troco, sangria, suprimento, extrato débito/crédito, fechamento com conferência e reabertura (só administrador, com motivo). Na tabela por forma, os valores de Vendas, Recebimentos e Esperado são clicáveis (analítico das vendas na forma, títulos recebidos e extrato da forma); escondidos no fechamento cego para quem não é administrador.</p>
     <h4>Devoluções, cancelamento e vale-troca (23/11)</h4><p>Troca com "Devolver o valor": t.formaDev Dinheiro/Pix; cancelamento: v.devolucao {forma, valor, em} (default = valor pago sem crédito/crediário em aberto). Caixa: devolucoesCaixa() = trocas devolvidas + cancelamentos de vendas de OUTRO caixa com devolução; Dinheiro sai da gaveta, Pix do esperado Pix (r.devolPix). Busca da venda em Trocas e Vendas realizadas por nº, cliente, item, código, barras, marca, cor, tamanho (textoVenda/vendaConfere). Vale-troca não é estornável (credEstornavel: só cashback/presente).</p>
+    <h4>Travas e conferências (10/12, versão 2026.12.10-01)</h4><p>Todos os embrulhos de ações (log, licença, caixa, <code>ACOES_ADM</code>, <code>emPrevia</code> só master) ficam no fim do script, logo antes da inicialização, para pegar as ações definidas em qualquer ponto (antes, as definidas depois do bloco ficavam sem trava). O registro automático de log continua só nas ações que já o tinham (<code>ACOES_COM_LOG</code>, tirado logo depois da troca do <code>registrar</code>) e nas do catálogo <code>ACOES_LOG</code>, para não duplicar linhas; ação inexistente na lista aparece no console como <code>trava: ação inexistente</code>. Modo consulta também em abrir/movimentar/reabrir caixa (fechar continua livre), comissão, transferência, metas, promoções e inventário; com <code>caixaObrig</code>, dinheiro em troca/recebimento/pagamento/cancelamento exige caixa aberto (<code>dinheiroNaGaveta</code>). Vendedor: custo oculto na entrada, em Últimas entradas, Ver entrada e XML (só grava <code>p.custo</code> quando o valor veio do XML) e estoque do Painel só com venda. Pagamento em lote grava <code>pagoTs</code>; estorno apaga <code>recebidoEm</code>/<code>pagoTs</code>. Resultado ignora as contas a pagar geradas pelo fechamento de comissão (<code>contaId</code>). Extrato de caixa fechado mantém venda cancelada depois do fechamento. Inventário: esperado pela 1ª leitura (correção não muda). Servidor: login do celular recusa <code>bloqueadoAte</code>/<code>trocarSenha</code>; sessão cai quando muda a senha ou o perfil (marca do usuário); <code>/api/logs</code> pelo celular grava o nome da sessão; <code>/api/status</code> com Origin null só devolve app/versão/vazio; <code>/api/migrar</code> só na 1ª hora do servidor (se der 403, reiniciar o PC e abrir a migração de novo). Recibo/condicional: <code>.cod-via</code> na via da loja (aparece só em papel 80/58).</p>
     <h4>Vale-troca e créditos</h4><p>Menu próprio (todos os perfis, só no computador): saldo por cliente (db.creditos), composição pelos lotes (vale-troca sem validade × cashback/presente com validade), vencimento mais próximo, movimentações por período, extrato do cliente (impressão), WhatsApp do saldo, Excel e lista. Na venda, escolher cliente com saldo abre a pergunta "usar o crédito?" uma vez por cliente (form.venda.credPerg); "Usar" põe o crédito no pagamento (e o restante em outra forma). A venda grava credUsado/credSaldo. O total da venda (v.total) continua sendo o valor das peças (comissão, metas e relatórios); a tela e o recibo mostram o vale-troca abatido e o TOTAL A PAGAR, e o QR Pix do recibo usa total − vale-troca. Lista de vendas e relatório mostram o total com selo verde da parte em vale-troca (credDaVenda). Desconto da venda e do acerto de condicional começam em %.</p>${mnP('caixa', 'Caixa aberto com os cards por forma de pagamento.')}
     <h4>Condicionais</h4>${mnP('condicionais', 'Saída em condicional e acerto.')}
     <h4>Clientes</h4><p>Cadastro com o campo <b>Mensagens de promoção e aniversário (LGPD)</b>: Autoriza / Não autoriza / Não perguntado (guarda data e quem registrou). Não autoriza bloqueia o WhatsApp de aniversário e de cashback. O administrador tem <b>Privacidade (LGPD)</b> (contagens e aviso de privacidade editável/imprimível) e, em Ver, <b>Cópia dos dados</b> (PDF ou JSON) e <b>Anonimizar</b> (troca o nome por CLIENTE ANONIMIZADO nº e apaga telefone, CPF, endereço e nascimento em todos os registros; bloqueado com crediário aberto, crédito ou condicional aberta; não desfaz). Logs e backups antigos mantêm o nome: o log é registro de segurança e os backups antigos saem com o tempo.</p>${mnP('clientes', 'Clientes, crédito e histórico.')}
@@ -7609,7 +7581,7 @@ function secaoCelular() {
       <p class="mut">${r.sessoes || 0} celular(es) conectado(s) agora · computador: ${esc(r.host || '')}${r.ips && r.ips.length > 1 ? ' · outros IPs: ' + esc(r.ips.slice(1).join(', ')) : ''}</p></div></div>
       <ul class="sg-dicas"><li>Na primeira vez, o Windows pode perguntar se permite o acesso à rede: marque <b>Redes privadas</b> e clique em <b>Permitir</b> (precisa da senha de administrador do computador). Se o celular não abrir, o suporte roda <b>LIBERAR_CELULAR_NO_FIREWALL.bat</b> do pacote de instalação.</li>
       <li>Peça ao técnico da internet para <b>fixar o IP</b> deste computador no roteador. Se o IP mudar, o endereço acima muda (o certificado é refeito sozinho).</li>
-      <li>Cada pessoa entra no celular com o próprio usuário e senha; o celular só vende e consulta.</li></ul>` : ''}
+      <li>Cada pessoa entra no celular com o próprio usuário e senha; o celular vende, consulta, conta o inventário e mostra as metas. O Vendedor não altera preço, custo, vendas antigas nem contas.</li></ul>` : ''}
     <div class="acoes" style="justify-content:flex-start;margin-top:10px">${ligado ? '<button class="btn perigo" data-act="celularRede" data-v="0">Desligar venda pelo celular</button>' : '<button class="btn pri" data-act="celularRede" data-v="1">Ligar venda pelo celular</button>'}</div></section>`;
 }
 ACT.celularRede = async el => {
@@ -7766,6 +7738,110 @@ ACT.lerCamera = async el => {
 };
 
 /* ===== Início ===== */
+const acaoExiste = k => { if (!ACT[k]) console.error('trava: ação inexistente', k); return !!ACT[k]; };
+/* catálogo das ações: [categoria, descrição, registrar sempre (mesmo sem gravar dados)] */
+const ACOES_LOG = {
+  cxExtrato: ['Consultas', 'Extrato do caixa consultado', 1],
+  verCaixa: ['Consultas', 'Comprovante de caixa consultado', 1], verMovCaixa: ['Consultas', 'Movimentação do caixa consultada', 1], cxParcial: ['Consultas', 'Leitura parcial do caixa', 1], cxCard: ['Consultas', 'Detalhe do caixa consultado', 1],
+  atualizarSistema: ['Sistema', 'Abriu a tela de atualização'], atBaixar: ['Sistema', 'Pediu o download da atualização'], atInstalar: ['Sistema', 'Pediu a instalação da atualização'], atDescartar: ['Sistema', 'Descartou o download da atualização'], abrirVersaoNova: ['Sistema', 'Abriu a versão nova'],
+  finalizarVenda: ['Vendas', 'Venda finalizada'], confirmarCancelamento: ['Vendas', 'Venda cancelada'], verVenda: ['Consultas', 'Recibo de venda consultado', 1],
+  saidaCond: ['Condicionais', 'Condicional registrada (saída)'], confirmarAcerto: ['Condicionais', 'Acerto de condicional'], verCond: ['Consultas', 'Termo de condicional consultado', 1], verAcerto: ['Consultas', 'Acerto de condicional consultado', 1],
+  confirmarTroca: ['Trocas', 'Troca / devolução registrada'], verTroca: ['Consultas', 'Troca consultada', 1],
+  salvarCliente: ['Clientes', 'Cliente cadastrado / alterado'], confirmarExclusaoCliente: ['Clientes', 'Cliente excluído'], verCliente: ['Consultas', 'Ficha de cliente consultada', 1],
+  confirmarEntrada: ['Estoque', 'Entrada de mercadoria'], confirmarExclusaoEntrada: ['Estoque', 'Entrada excluída'], salvarProduto: ['Estoque', 'Produto cadastrado / alterado'], confirmarExclusaoProd: ['Estoque', 'Produto(s) excluído(s)'],
+  inativarProdutos: ['Estoque', 'Produto(s) inativado(s)'], salvarAjuste: ['Estoque', 'Estoque ajustado'], confirmarPlanilha: ['Estoque', 'Planilha de estoque importada'], confirmarXml: ['Estoque', 'XML de nota fiscal importado'],
+  verEntrada: ['Consultas', 'Entrada consultada', 1], histProduto: ['Consultas', 'Histórico de produto consultado', 1], verFoto: ['Consultas', 'Foto de produto consultada', 1],
+  confirmarParcela: ['Financeiro', 'Título / parcela recebida'], confirmarEstornoRec: ['Financeiro', 'Recebimento estornado'], salvarTituloRec: ['Financeiro', 'Título a receber lançado'], confirmarExcluirTituloRec: ['Financeiro', 'Título a receber excluído'],
+  salvarConta: ['Financeiro', 'Conta a pagar lançada / alterada'], confirmarPagto: ['Financeiro', 'Conta a pagar paga'], confirmarPagtoLote: ['Financeiro', 'Contas a pagar pagas (lote)'], confirmarEstornoPag: ['Financeiro', 'Pagamento estornado'], confirmarExcluirConta: ['Financeiro', 'Conta a pagar excluída'],
+  pixVenda: ['Vendas', 'QR Code Pix da venda gerado', 1], copiarCod: ['Financeiro', 'Código de boleto/Pix copiado', 1],
+  comExtrato: ['Consultas', 'Extrato de comissão consultado', 1],
+  salvarUsuario: ['Usuários', 'Usuário criado / alterado'],
+  salvarConfig: ['Configurações', 'Configurações alteradas'], salvarTema: ['Configurações', 'Aparência alterada'], salvarBackupAuto: ['Configurações', 'Agendamento do backup alterado'],
+  exportar: ['Backup e dados', 'Backup exportado', 1], backupAgora: ['Backup e dados', 'Backup feito manualmente', 1], baixarSnap: ['Backup e dados', 'Cópia interna baixada', 1], confirmarImport: ['Backup e dados', 'Backup restaurado'], confirmarZerar: ['Backup e dados', 'Todos os dados apagados'],
+  imprimirDoc: ['Documentos', 'Documento impresso', 1], docPdf: ['Documentos', 'PDF de documento gerado', 1], docWhats: ['Documentos', 'Documento enviado pelo WhatsApp (PDF)', 1], docImagem: ['Documentos', 'Documento copiado como imagem', 1],
+  imprimirRel: ['Documentos', 'Relatórios impressos', 1], imprimirFin: ['Documentos', 'Financeiro impresso', 1], imprimirTitulos: ['Documentos', 'Relatório de títulos impresso', 1], imprimirPagar: ['Documentos', 'Relatório de contas a pagar impresso', 1],
+  imprimirCompra: ['Documentos', 'Lista de compra impressa', 1], imprimirReposicao: ['Documentos', 'Pedido de reposição impresso', 1], imprimirEtq: ['Documentos', 'Etiquetas impressas', 1], imprimirUmaVia: ['Documentos', 'Documento impresso', 1],
+  relPdf: ['Documentos', 'Relatório de estoque em PDF', 1], relXlsx: ['Documentos', 'Relatório de estoque em Excel', 1], comPdf: ['Documentos', 'Comissões em PDF', 1], comXlsx: ['Documentos', 'Comissões em Excel', 1], comExtPdf: ['Documentos', 'Extrato de comissão em PDF', 1], comExtXlsx: ['Documentos', 'Extrato de comissão em Excel', 1],
+  exportarCSV: ['Documentos', 'Estoque exportado (CSV)', 1], csvTitulos: ['Documentos', 'Títulos exportados (CSV)', 1], csvPagar: ['Documentos', 'Contas a pagar exportadas (CSV)', 1], csvAuditoria: ['Documentos', 'Registro exportado (CSV)', 1], modeloPlanilha: ['Documentos', 'Modelo de planilha baixado', 1],
+  ir: ['Navegação', 'Abriu a tela', 1], voltar: ['Navegação', 'Voltou para a tela anterior', 1], finAba: ['Navegação', 'Abriu a aba do Financeiro', 1], cfgAba: ['Navegação', 'Abriu a aba das Configurações', 1], verAbaixo: ['Navegação', 'Abriu a lista de compra', 1]
+};
+// ações que já gravam o próprio registro por dentro (não duplicar)
+const LOG_PROPRIO = ['abrirCaixa', 'confirmarMovCaixa', 'confirmarFechamento', 'confirmarReabertura', 'login', 'sair', 'criarAdmin', 'salvarMinhaSenha', 'comConfirmar', 'comConfReabrir', 'ativarCripto', 'digitarSenhaBk', 'confirmarSemCripto', 'salvarSeguranca', 'conferirDados', 'abrirMesmoAssim'];
+const NAO_LOGAR = ['movCaixa', 'fecharCaixa', 'reabrirCaixa', 'fecharModal', 'addItem', 'tirarItem', 'addPag', 'tirarPag', 'paleta', 'temaPadrao', 'tirarLogo', 'tirarLogoTela', 'comAddFaixa', 'comTirarFaixa', 'camAbrir', 'camFechar', 'camCapturar', 'fotoRemover', 'relModo', 'abrirArquivoCripto'];
+const tituloModal = () => { const h = $('#modal h3'); return h ? h.textContent.trim() : ''; };
+const porId = (l, el) => el && el.dataset && el.dataset.id ? l.find(x => x.id === +el.dataset.id) : null;
+// detalhe calculado ANTES da ação (o registro pode deixar de existir depois)
+const DET_ANTES = {
+  confirmarCancelamento: el => { const v = porId(db.vendas, el); return v ? `Venda nº ${nDoc(v.id)} · ${fmtR(v.total)} · ${v.cliente || 'consumidor'} · motivo: ${($('#cv-motivo') || {}).value || ''}` : ''; },
+  verVenda: el => { const v = porId(db.vendas, el); return v ? `Venda nº ${nDoc(v.id)} · ${fmtR(v.total)}` : ''; },
+  confirmarExclusaoCliente: el => { const c = porId(db.clientes, el); return c ? c.nome + ' · ' + (c.telefone || '') : ''; },
+  verCliente: el => { const c = porId(db.clientes, el); return c ? c.nome : ''; },
+  confirmarExclusaoEntrada: el => { const e = porId(db.entradas, el); return e ? `Entrada nº ${nDoc(e.id)} · ${e.fornecedor || ''} · ${fmtR(e.total)}` : ''; },
+  confirmarExcluirConta: el => { const p = porId(db.pagar, el); return p ? `${p.descricao} · ${fmtR(p.valor)}` : ''; },
+  confirmarPagto: el => { const p = porId(db.pagar, el); return p ? `${p.descricao} · ${fmtR(p.valor)} · pago ${($('#pp-valor') || {}).value || ''} (${($('#pp-forma') || {}).value || ''})` : ''; },
+  confirmarEstornoPag: el => { const p = porId(db.pagar, el); return p ? `${p.descricao} · ${fmtR(valPag(p))}` : ''; },
+  confirmarExcluirTituloRec: el => { const r = porId(db.receber, el); return r ? `${origemRec(r)} · ${r.cliente} · ${fmtR(r.valor)}` : ''; },
+  confirmarParcela: el => { const r = porId(db.receber, el); return r ? `${origemRec(r)} · ${r.cliente} · parcela ${r.parcela}/${r.de} · ${fmtR(r.valor)} · recebido ${($('#rp-valor') || {}).value || ''} (${($('#rp-forma') || {}).value || ''})` : ''; },
+  confirmarEstornoRec: el => { const r = porId(db.receber, el); return r ? `${origemRec(r)} · ${r.cliente} · ${fmtR(valRec(r))}` : ''; },
+  salvarProduto: () => [$('#fp-tipo'), $('#fp-desc'), $('#fp-marca'), $('#fp-cor')].map(x => x ? x.value : '').filter(Boolean).join(' · ') + (($('#fp-preco') || {}).value ? ' · R$ ' + $('#fp-preco').value : ''),
+  salvarAjuste: el => { const p = porId(db.produtos, el); return p ? `${p.codigo} ${nomeCompleto(p)} · estoque antes: ${p.estoque}` : ''; },
+  salvarCliente: () => ($('#fc-nome') || {}).value || '', salvarUsuario: () => ($('#fu-login') || {}).value || '', salvarConta: () => [($('#np-desc') || {}).value, ($('#np-valor') || {}).value].filter(Boolean).join(' · R$ '),
+  confirmarExclusaoProd: () => tituloModal(), confirmarZerar: () => `manter empresa: ${($('#zr-cfg') || {}).checked ? 'sim' : 'não'} · manter usuários: ${($('#zr-usu') || {}).checked ? 'sim' : 'não'}`,
+  imprimirDoc: () => tituloModal() + ' · ' + (($('#doc-vias') || {}).value || db.config.vias || 2) + ' via(s)', docPdf: () => tituloModal(), docImagem: () => tituloModal(),
+  docWhats: () => tituloModal() + (docInfo.tel ? ' · para ' + docInfo.tel : ''),
+  ir: el => nomeNav(el.dataset.v), finAba: el => nomeNav('financeiro:' + el.dataset.v), cfgAba: el => nomeNav('config:' + el.dataset.v), voltar: () => pilhaNav.length ? nomeNav(pilhaNav[pilhaNav.length - 1]) : '',
+  relPdf: el => (REL_EST[el.dataset.k] ? REL_EST[el.dataset.k](modoRel(el.dataset.k)).titulo + ' · ' + modoRel(el.dataset.k) : ''), relXlsx: el => (REL_EST[el.dataset.k] ? REL_EST[el.dataset.k](modoRel(el.dataset.k)).titulo + ' · ' + modoRel(el.dataset.k) : ''),
+  comExtrato: el => { const u = porId(db.usuarios, el); return u ? u.nome + ' · ' + periodoTxt2(periodoCom().de, periodoCom().ate) : ''; },
+  comPdf: () => periodoTxt2(periodoCom().de, periodoCom().ate), comXlsx: () => periodoTxt2(periodoCom().de, periodoCom().ate),
+  pixVenda: () => fmtR(totalVenda())
+};
+// detalhe calculado DEPOIS (registros novos)
+const COLS_LOG = [['vendas', v => `Venda nº ${nDoc(v.id)} · ${fmtR(v.total)} · ${pecasV(v)} peça(s) · ${v.cliente || 'consumidor'} · ${v.pagamento || ''}`], ['condicionais', c => `Condicional nº ${nDoc(c.id)} · ${c.cliente} · ${c.itens.reduce((s, i) => s + i.qtd, 0)} peça(s)`],
+  ['trocas', t => `Troca nº ${nDoc(t.id)} · ${fmtR(t.valor)} · ${t.cliente || ''} · ${destTroca(t)}`], ['entradas', e => `Entrada nº ${nDoc(e.id)} · ${e.fornecedor || ''} · ${e.itens.reduce((s, i) => s + i.qtd, 0)} peça(s) · ${fmtR(e.total)}`],
+  ['clientes', c => 'Cliente ' + c.nome], ['produtos', p => p.codigo], ['receber', r => `${origemRec(r)} ${r.parcela}/${r.de} · ${fmtR(r.valor)}`], ['pagar', p => `${p.descricao} · ${fmtR(p.valor)}`]];
+Object.keys(ACT).filter(k => ACOES_COM_LOG.has(k) || ACOES_LOG[k]).forEach(k => {
+  if (LOG_PROPRIO.indexOf(k) >= 0 || NAO_LOGAR.indexOf(k) >= 0) return;
+  const f = ACT[k], meta = ACOES_LOG[k] || ['Outros', k.replace(/([A-Z])/g, ' $1').toLowerCase()];
+  ACT[k] = el => {
+    const antes = salvamentos, ultimos = {}; COLS_LOG.forEach(([c]) => { ultimos[c] = db[c] ? db[c].length : 0; });
+    let det = ''; try { det = DET_ANTES[k] ? DET_ANTES[k](el) : el && el.dataset && el.dataset.id ? 'nº ' + el.dataset.id : ''; } catch (e) { }
+    const fim = () => {
+      if (!meta[2] && salvamentos === antes) return;
+      let novos = [];
+      try { COLS_LOG.forEach(([c, txt]) => { if (db[c] && db[c].length > ultimos[c]) { const l = db[c].slice(ultimos[c]); novos.push(c === 'produtos' && l.length > 3 ? `${l.length} produtos (${l.slice(0, 3).map(txt).join(', ')}…)` : l.map(txt).join(' | ')); } }); } catch (e) { }
+      const txt = (novos.length && /^salvar/.test(k) ? novos : [det].concat(novos)).filter(Boolean).join(' · ');   // cadastro novo: o registro criado já diz tudo
+      gravarLog(meta[0], meta[1], txt);
+      if (!meta[2] && meta[0] !== 'Navegação') { _registrarBase(meta[1], txt.slice(0, 300)); salvar(); }
+    };
+    const r = f(el); if (r && typeof r.then === 'function') return r.then(x => { fim(); return x; }); fim(); return r;
+  };
+});
+// modo consulta (licença vencida): bloqueia o que grava vendas e movimentações; consultas, backup e configurações continuam
+Object.keys(ACOES_LOG).filter(k => ['Vendas', 'Condicionais', 'Trocas', 'Clientes', 'Estoque', 'Financeiro', 'Comissões'].indexOf(ACOES_LOG[k][0]) >= 0 && !ACOES_LOG[k][2] && ACT[k]).forEach(k => {
+  const f = ACT[k];
+  ACT[k] = el => licencaBloqueada() ? aviso('Licença vencida: o sistema está em modo consulta e não registra vendas nem movimentações. Fale com a P.A.S Soluções Tecnológicas para renovar.', 'erro') : f(el);
+});
+// caixa obrigatório: venda e acerto de condicional só com o caixa aberto
+['finalizarVenda', 'confirmarAcerto'].forEach(k => { const f = ACT[k]; ACT[k] = el => db.config.caixaObrig && !caixaAberto() ? aviso('Abra o caixa antes de vender (menu Caixa).', 'erro') : f(el); });
+['finalizarVenda', 'confirmarAcerto'].forEach(k => { const f = ACT[k]; ACT[k] = el => { vencerCreditos(); return f(el); }; });   // crédito vencido não pode ser usado
+// modo consulta também para caixa, comissão, transferências, metas, promoções e estornos (antes só as ações do registro)
+['abrirCaixa', 'confirmarMovCaixa', 'reabrirCaixa', 'confirmarReabertura', 'invIniciar', 'invDesfazer', 'invFinalizarOk', 'invCancelarOk', 'promoEncerrar', 'metaCopiar', 'fidPresente', 'comConfirmar', 'comConfReabrir', 'locTransfOk', 'trOk', 'trocarVendedoraOk', 'credEstornarOk', 'metaSalvar', 'metaBonus', 'promoSalvar', 'promoExcluir', 'invLer', 'invCorrigirOk'].filter(acaoExiste).forEach(k => {
+  const f = ACT[k]; ACT[k] = el => licencaBloqueada() ? aviso('Licença vencida: o sistema está em modo consulta e não registra vendas nem movimentações. Fale com a P.A.S Soluções Tecnológicas para renovar.', 'erro') : f(el);
+});
+// caixa obrigatório: dinheiro que entra ou sai da gaveta só com o caixa aberto
+const dinheiroNaGaveta = {
+  confirmarTroca: () => ($('#tr-dest') || {}).value !== 'credito' && (($('#tr-forma') || {}).value || 'Dinheiro') === 'Dinheiro',
+  confirmarParcela: () => ($('#rp-forma') || {}).value === 'Dinheiro',
+  confirmarPagto: () => ($('#pp-forma') || {}).value === 'Dinheiro',
+  confirmarPagtoLote: () => ($('#pp-forma') || {}).value === 'Dinheiro',
+  confirmarCancelamento: () => ($('#cv-devol') || {}).value === 'Dinheiro'
+};
+[['confirmarParcela', '#rp-data'], ['confirmarPagto', '#pp-data'], ['confirmarPagtoLote', '#pp-data']].filter(([k]) => acaoExiste(k)).forEach(([k, id]) => { const f = ACT[k]; ACT[k] = el => ($(id) || {}).value > hoje() ? aviso('A data do pagamento não pode ser no futuro.', 'erro') : f(el); });
+Object.keys(dinheiroNaGaveta).filter(acaoExiste).forEach(k => { const f = ACT[k]; ACT[k] = el => db.config.caixaObrig && !caixaAberto() && dinheiroNaGaveta[k]() ? aviso('Abra o caixa antes de movimentar dinheiro (menu Caixa).', 'erro') : f(el); });
+// ações de administrador e de suporte conferidas aqui também (não só escondendo o botão)
+const ACOES_ADM = ['cancelarVenda', 'confirmarCancelamento', 'trocarVendedoraOk', 'salvarProduto', 'salvarAjuste', 'confirmarZerar', 'confirmarImport', 'salvarConfig', 'baixarSnap', 'restaurarSnap', 'comConfirmar', 'comConfReabrir', 'confirmarEstornoRec', 'confirmarEstornoPag', 'confirmarExcluirConta', 'confirmarPagto', 'confirmarPagtoLote', 'promoSalvar', 'promoExcluir', 'metaSalvar', 'metaBonus', 'credEstornarOk', 'salvarSeguranca', 'salvarUsuario', 'confirmarBloqueioUsu', 'confirmarExclusaoProd', 'inativarProdutos', 'confirmarPlanilha', 'confirmarExclusaoEntrada', 'salvarConta', 'salvarTituloRec', 'confirmarExcluirTituloRec', 'confirmarExclusaoCliente', 'promoEncerrar', 'invIniciar', 'invFinalizarOk', 'invCancelarOk', 'fidSalvar', 'fidPresente', 'metaCopiar', 'maqSalvar', 'desativarCripto', 'salvarBackupAuto', 'ativarLicenca', 'exportar', 'salvarTema', 'confirmarReabertura'];
+ACOES_ADM.filter(acaoExiste).forEach(k => { const f = ACT[k]; ACT[k] = el => adm() ? f(el) : aviso('Só o administrador pode fazer isso.', 'erro'); });
+['emPrevia'].filter(acaoExiste).forEach(k => { const f = ACT[k]; ACT[k] = el => master() ? f(el) : aviso('Só o suporte (master) pode fazer isso.', 'erro'); });
 (async () => {
   if (!MODO_SERVIDOR && sistemaMigrado()) return;
   if (MODO_REDE && !tokenRede()) return telaLoginRede();
@@ -7781,7 +7857,7 @@ ACT.lerCamera = async el => {
   try { const sid = +sessionStorage.getItem(CHAVE + '.sessao'); const u = db.usuarios.find(x => x.id === sid && x.ativo); if (u) eu = u; } catch (e) { }
   await conferirLicenca(); setInterval(conferirLicenca, 3600 * 1000);
   if (eu && atualizacaoConfirmadaAgora && master()) view = 'atualizacao';
-  vencerCreditos(); render(); if (eu) verNovidadesPendentes();
+  vencerCreditos(); render(); if (eu) { if (eu.trocarSenha) formSenha(true); else verNovidadesPendentes(); }
   if (atualizacaoConfirmadaAgora) aviso('Atualização confirmada: o sistema está na versão ' + VERSAO_APP + '.', 'ok');
   // backup automático: confere 4 s depois de abrir e depois a cada minuto
   setTimeout(verificarBackup, 4000); setInterval(verificarBackup, 60000);

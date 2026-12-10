@@ -21,13 +21,14 @@ class ServidorHTTP(ThreadingHTTPServer):
             self.socket.setsockopt(_sock.SOL_SOCKET, _sock.SO_EXCLUSIVEADDRUSE, 1)
         super().server_bind()
 
-VERSAO_SERVIDOR = '2026.12.09-02'
+VERSAO_SERVIDOR = '2026.12.10-01'
 PORTA = int(os.environ.get('LOJA_PORTA') or 8787)   # outra porta só em testes
 ORIGENS_OK = {'http://127.0.0.1:%d' % PORTA, 'http://localhost:%d' % PORTA}
 MARCA = 'X-Controle-Estoque'   # cabeçalho que só o próprio sistema manda (outro site não consegue mandar sem permissão)
 LIVRES = ('/api/migrar', '/api/status')   # chamados pela página de migração, aberta como arquivo
-PROTEGIDAS = ('vendas', 'condicionais', 'trocas', 'entradas', 'movs', 'produtos', 'clientes', 'creditos', 'receber', 'pagar', 'comissoes')
+PROTEGIDAS = ('vendas', 'condicionais', 'trocas', 'entradas', 'movs', 'produtos', 'clientes', 'creditos', 'receber', 'pagar', 'comissoes', 'metas', 'promocoes', 'inventarios', 'contagens')
 DIAS_AVALIACAO = 30
+INICIO_SERVIDOR = time.time()
 BASE = os.path.dirname(os.path.abspath(__file__))
 ARQ_SISTEMA = os.path.join(BASE, 'Controle_Estoque_Loja.html')
 ARQ_MIGRAR = os.path.join(BASE, 'migrar.html')
@@ -1210,6 +1211,8 @@ class Atendente(BaseHTTPRequestHandler):
             if caminho in ('/', '/index.html', '/Controle_Estoque_Loja.html'):
                 with open(ARQ_SISTEMA, 'rb') as f:
                     return self._enviar(200, f.read(), 'text/html; charset=utf-8')
+            if caminho == '/api/status' and self.headers.get('Origin') == 'null':   # página de migração (arquivo): só o necessário
+                return self._json(200, {'app': 'lojaRoupas', 'servidor': VERSAO_SERVIDOR, 'vazio': b.vazio()})
             if caminho == '/api/status':
                 return self._json(200, {'app': 'lojaRoupas', 'servidor': VERSAO_SERVIDOR, 'sistema': versao_de(open(ARQ_SISTEMA, encoding='utf-8').read()) if os.path.exists(ARQ_SISTEMA) else '',
                                         'vazio': b.vazio(), 'migradoEm': b.meta_interna('migradoEm'), 'banco': b.caminho, 'tamanho': b.tamanho(),
@@ -1387,6 +1390,8 @@ class Atendente(BaseHTTPRequestHandler):
             if caminho == '/api/migrar':
                 if not b.vazio():
                     return self._erro(409, 'o banco já tem dados; nada foi migrado')
+                if time.time() - INICIO_SERVIDOR > 3600:   # migração é feita logo depois da instalação
+                    return self._erro(403, 'a migração só pode ser feita na primeira hora depois de iniciar o servidor: reinicie o computador e abra a migração de novo')
                 if not b.gravar_dados(dados.get('dados'), forcar=True):
                     return self._erro(500, 'não gravou')
                 b.gravar_fotos(dados.get('fotos') or {})
@@ -1669,8 +1674,12 @@ def entrar_rede(b, login, senha):
         h = hashlib.pbkdf2_hmac('sha256', (senha or '').encode('utf-8'), str(u.get('sal')).encode('utf-8'), int(u.get('iter') or 210000), 32).hex()
         if h == u.get('hash'):
             FALHAS.pop(login, None)
+            if (u.get('bloqueadoAte') or 0) > time.time() * 1000:   # bloqueado por senhas erradas no computador do caixa
+                return None, 'usuário bloqueado por senhas erradas: tente mais tarde ou peça ao administrador para liberar'
+            if u.get('trocarSenha'):
+                return None, 'o administrador pediu uma senha nova: entre uma vez pelo computador do caixa para trocar'
             tok = secrets.token_urlsafe(32)
-            SESSOES[tok] = {'uid': u['id'], 'nome': u.get('nome', ''), 'perfil': u.get('perfil', ''), 'exp': time.time() + TEMPO_SESSAO}
+            SESSOES[tok] = {'uid': u['id'], 'nome': u.get('nome', ''), 'login': u.get('login', ''), 'perfil': u.get('perfil', ''), 'marca': marca_usuario(u), 'exp': time.time() + TEMPO_SESSAO}
             log('celular: %s entrou' % u.get('nome', login))
             if u.get('perfil') == 'master':
                 aviso_master(b, u.get('nome', login) + ' (pelo celular)')
@@ -1830,6 +1839,26 @@ def ocultar_vendedor(d):
     return d
 
 
+PERFIS_NOME = {'admin': 'Administrador', 'vendedora': 'Vendedor', 'master': 'Master (suporte)'}
+
+
+def marca_usuario(u):
+    """muda quando a senha ou o perfil mudam: a sessão do celular cai e a pessoa entra de novo"""
+    return hashlib.sha256(('%s|%s' % (u.get('hash') or '', u.get('perfil') or '')).encode('utf-8')).hexdigest()[:16]
+
+
+def usuario_da_sessao(b, uid):
+    try:
+        with getattr(b, 'trava', None) or threading.RLock():
+            for t in b._lista('usuarios') if b and 'usuarios' in b.colecoes() else []:
+                u = json.loads(t)
+                if u.get('id') == uid:
+                    return u
+    except Exception:
+        return {}
+    return None
+
+
 def usuario_ativo(b, uid):
     """o usuário ainda existe e não foi bloqueado pelo administrador"""
     try:
@@ -1845,9 +1874,14 @@ def usuario_ativo(b, uid):
 def sessao(tok):
     s = SESSOES.get(tok or '')
     if s and s['exp'] > time.time():
-        if not usuario_ativo(BANCO_ATIVO, s['uid']):
+        u = usuario_da_sessao(BANCO_ATIVO, s['uid'])
+        if u is None or (u and u.get('ativo') is False):
             SESSOES.pop(tok or '', None)
             log('celular: sessão de %s encerrada (usuário bloqueado)' % s.get('nome', ''))
+            return None
+        if u and s.get('marca') and marca_usuario(u) != s['marca']:
+            SESSOES.pop(tok or '', None)
+            log('celular: sessão de %s encerrada (senha ou perfil mudou)' % s.get('nome', ''))
             return None
         s['exp'] = time.time() + TEMPO_SESSAO
         return s
@@ -1899,6 +1933,11 @@ class AtendenteRede(Atendente):
             if not ok or not re.match(r'[A-Za-z0-9_-]{1,40}$', urllib.parse.unquote(caminho[11:])):
                 raise ValueError('foto inválida')
             return json.dumps({'img': d['img'], 'mini': d['mini']}).encode('utf-8')
+        if caminho == '/api/logs':   # a linha do registro leva o nome de quem está na sessão, não o que o celular mandou
+            s = sessao(self.headers.get('X-Sessao')) or {}
+            linhas = json.loads(corpo.decode('utf-8') or '[]')
+            linhas = [dict(x, u=s.get('nome', '—'), login=s.get('login', ''), perfil=PERFIS_NOME.get(s.get('perfil', ''), 'Vendedor')) for x in (linhas if isinstance(linhas, list) else []) if isinstance(x, dict)]
+            return json.dumps(linhas, ensure_ascii=False).encode('utf-8')
         if caminho != '/api/gravar':
             return corpo
         d = json.loads(corpo.decode('utf-8') or '{}')   # o celular não grava usuários (senhas) nem configurações
