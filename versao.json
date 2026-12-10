@@ -1,12 +1,12 @@
 {
- "versao": "2026.11.27-01",
- "publicadoEm": "27/11/2026 08:29",
+ "versao": "2026.12.09-01",
+ "publicadoEm": "09/12/2026 21:35",
  "arquivo": "Controle_Estoque_Loja.html",
- "sha256": "4f572758f2f1c4b6dd9f780cd744083d6fcc190dbd8299119ea0b56b5a47f651",
- "tamanho": 855186,
- "assinatura": "n239Tt7qNyjFKpzXs2+izX3XiN19821B4p2oNc/X28K+5U060bcd8X4IFaVQepM1nFsFEcdpVoNeAMcarVedPBW8bUks4ZyFL0TBoWsqxtMjYQrErKCahR9acRPIyK65/2nViSc4y2Z85Cp01FgmttQwq/M8/snwBz7T/+3G6/FQ/IwXeyy3ySvbVy4eRGNTgOfEThW9c6owvSCvvkBms0UFM4VLqMyEm5xVVWMIcKJV85Wh5930axr/jHe/jYsSc+PxJ/vAG6FTKsDx3dvwGy55lPE3biEXOcg46NkF4UZeEP7i3PJdYMR58HPDLEshEgcLRtwwIwppFMAJbXCafbcz4kzqG6BNs0o09sJxQcdcMgo1mnyZ97oLRm7oX+dkDfxtIVa2Og2di32l90sj2gv7Ro5dPVed+1+A1jiru5+Jz43lPlXj0kDbzbuknesOsRyfF2ZzM0QOwN3rBxkq5lzmtV8Akrf5vrU6KwcQ7Glb/3+fVRB47qOY6fn4Pg14",
+ "sha256": "c799ea9a22922cab9c7cf49a4492e8c0fdef0c628463aa1d7485a1b4bbdcbda3",
+ "tamanho": 861354,
+ "assinatura": "MpqikW5zO9gu1wU7f1nVPKMdU05NUlWLfL3/M5DF5qzPUlh7Ho46YP/OA6rlolsMgeWus3FmVjmAJ+0f9Dl7Fpa9JaQF7Be3kfw3nQJQ/h0ATXp2EfqLWvGufOKokCnszvuf9qXRcHTLj2wzTlw7vDuBdDXTpVqzuL2KUtLwftKbqsc39IyNIe9X3ypGXv+qGGwtR2aBvzU01xMeoq8oc4+GyTs7tMtw1aLlafLtUtPDZSg3jteb6DMUbRn4D6ACtM48hlZ3WjGf67OxKYIliQ1BY2OHM8W8K6RfwoYdvc1kltp2M7pePN/jRxjih1GziKiC07xXi3gMYc5QmwvMg1vtesUkYwpBQuP3qXG/ZZQI2Uvih+RezL22CPAsUdXWFkOZ3KtI3VksDZ+3l8ljWNja9ms3P4l3Pj8jbi6QbiIarPM8lMtms9DNzzavZuWTssJMUAn58582X6VbvIXE2h0d8sVxLtSZydA4p5J2LGXzcZObfnOUVfpvmu4ws4BS",
  "novidades": [
-  "Registro de atividades à prova de alteração: cada linha do Histórico de logs leva um selo calculado a partir da anterior. Se alguém alterar ou apagar uma linha direto no banco de dados, aparece um aviso vermelho no Histórico de logs, em Configurações → Segurança e no e-mail de monitoramento (com a linha exata). As linhas que já existiam foram seladas nesta atualização."
+  "Campos de dinheiro só aceitam números: fechamento e abertura do caixa, sangria, suprimento, vendas, pagamentos, contas a pagar e a receber, produtos, metas, fidelidade e conciliação. Letras são ignoradas, o ponto de milhar entra sozinho e, ao sair do campo, o valor fica no formato 1.234,50. Campos de percentual e markup também só aceitam números e vírgula."
  ],
  "servidor": {
   "versao": "2026.11.27-01",

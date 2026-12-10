@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'self' http://127.0.0.1:8787 https://viacep.com.br https://brasilapi.com.br https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'">
-<meta name="versao-sistema" content="2026.11.27-01">
+<meta name="versao-sistema" content="2026.12.09-01">
 <meta name="atualizacao-url" content="https://raw.githubusercontent.com/paulloalberto-stack/controle-estoque-loja/main">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" id="favicon" href="data:,">
@@ -771,7 +771,7 @@ const r2 = v => Math.round((+v || 0) * 100) / 100;
 function num(v) {
   if (typeof v === 'number') return v;
   v = String(v || '').trim().replace(/\s|R\$/g, '');
-  if (v.indexOf(',') >= 0) v = v.replace(/\./g, '').replace(',', '.');
+  if (v.indexOf(',') >= 0 || /^-?[1-9]\d{0,2}(\.\d{3})+$/.test(v)) v = v.replace(/\./g, '').replace(',', '.');
   const n = parseFloat(v); return isNaN(n) ? 0 : n;
 }
 const int = v => Math.max(0, Math.floor(num(v)));
@@ -2687,6 +2687,73 @@ function aplicarMascara(el, e) {
   else if (el.classList.contains('invalido') && !erroCampo(t, el.value)) { el.classList.remove('invalido'); el.title = ''; }
   if (t === 'cep' && el.dataset.rua && soDig(el.value).length === 8 && el.dataset.ult !== soDig(el.value)) cepAuto(el);
 }
+/* Campos de dinheiro: só números e vírgula, ponto de milhar automático e 2 casas ao sair do campo (1.234,50).
+   Campos de percentual / markup: só números e vírgula. Valem em todas as telas e janelas. */
+const CAMPOS_MOEDA = '#cx-troco, #cm-valor, .cx-cont, #cv-valor, #fp-custo, #fp-preco, #rp-valor, #nr-valor, #np-valor, #pp-valor, #cc-valor, #fd-min, #fd-pres, .mt-fv, .mt-fb, .fx-de, #ac-desc, input[data-f="venda.desc"], input[data-cart][data-campo="valor"], input[data-pag][data-campo="valor"]';
+const CAMPOS_DEC = '#cf-markup, #xml-mk, #fu-com, .fx-pct, #pr-pct, #fd-pct, .mq-t';
+const ehMoeda = el => !!(el && el.tagName === 'INPUT' && el.matches && el.matches(CAMPOS_MOEDA));
+const ehDec = el => !!(el && el.tagName === 'INPUT' && el.matches && el.matches(CAMPOS_DEC));
+const fmtMoeda = v => (+v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// desconto da venda / do acerto quando o tipo escolhido é %
+const emPct = el => { const sel = el.matches('input[data-f="venda.desc"]') ? $('select[data-f="venda.desct"]') : el.id === 'ac-desc' ? $('#ac-desct') : null; return !!(sel && sel.value === 'P'); };
+function mascaraNum(v, milhar) {
+  let s = String(v || '').replace(/[^\d,]/g, '');
+  const i = s.indexOf(',');
+  let ip = i >= 0 ? s.slice(0, i) : s;
+  const dec = i >= 0 ? s.slice(i + 1).replace(/,/g, '').slice(0, milhar ? 2 : 4) : null;
+  ip = ip.replace(/^0+(?=\d)/, '').slice(0, 9);
+  if (dec !== null && !ip) ip = '0';
+  if (milhar) ip = ip.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return dec === null ? ip : ip + ',' + dec;
+}
+// valor vindo do sistema ("1234.5" ou "1234,50") → formato do campo
+function normalizarNum(el) {
+  let v = String(el.value || '').trim(); if (!v) return;
+  if (v.indexOf(',') < 0 && /\.\d{1,2}$/.test(v)) v = v.replace(/\.(\d{1,2})$/, ',$1');
+  const m = ehMoeda(el), n = mascaraNum(v, m);
+  el.value = m && n ? fmtMoeda(num(n)) : n;
+}
+function formatarCampoNum(el) {
+  const m = ehMoeda(el), v = el.value, pos = el.selectionStart == null ? v.length : el.selectionStart;
+  let conta = v.slice(0, pos).replace(/[^\d,]/g, '').length; const n = mascaraNum(v, m);
+  if (n === v) return;
+  if (v.replace(/[^\d,]/g, '')[0] === ',' && n.indexOf('0,') === 0) conta++;   // ",5" vira "0,5": o cursor anda junto
+  el.value = n;
+  let k = 0, p = 0; while (p < n.length && k < conta) { if (/[\d,]/.test(n[p])) k++; p++; }
+  try { el.setSelectionRange(p, p); } catch (e) { }
+}
+document.addEventListener('keydown', e => {
+  const el = e.target;
+  if (e.key === 'Delete' && ehMoeda(el) && el.selectionStart === el.selectionEnd && el.value[el.selectionStart] === '.') { el.setSelectionRange(el.selectionStart + 1, el.selectionStart + 1); return; }
+  if (!(ehMoeda(el) || ehDec(el)) || e.ctrlKey || e.metaKey || e.altKey || !e.key || e.key.length !== 1) return;
+  if (/\d/.test(e.key)) return;
+  e.preventDefault();
+  const fora = el.value.slice(0, el.selectionStart) + el.value.slice(el.selectionEnd);
+  if ((e.key === ',' || e.key === '.') && fora.indexOf(',') < 0) { el.setRangeText(',', el.selectionStart, el.selectionEnd, 'end'); el.dispatchEvent(new Event('input', { bubbles: true })); }
+}, true);
+document.addEventListener('input', e => {
+  const el = e.target; if (!(ehMoeda(el) || ehDec(el))) return;
+  const pos = el.selectionStart, v = el.value;
+  if (e.inputType === 'insertText' && e.data === '.' && pos > 0 && v[pos - 1] === '.') {
+    const resto = v.slice(0, pos - 1) + v.slice(pos);
+    el.value = resto.slice(0, pos - 1) + (resto.indexOf(',') < 0 ? ',' : '') + resto.slice(pos - 1);
+    try { el.setSelectionRange(pos, pos); } catch (x) { }
+  } else if (e.inputType === 'insertFromPaste' || e.inputType === 'insertReplacementText') {
+    let t = v.replace(/[^\d,.]/g, '');
+    if (/,\d{3}\.\d{1,2}$/.test(t)) t = t.replace(/,/g, '').replace(/\.(\d{1,2})$/, ',$1');   // 1,234.56
+    else if (t.indexOf(',') < 0 && /\.\d{1,2}$/.test(t)) t = t.replace(/\.(\d{1,2})$/, ',$1');  // 1234.56
+    el.value = t;
+  }
+  formatarCampoNum(el);
+}, true);
+document.addEventListener('focusout', e => { const el = e.target; if (ehMoeda(el) && el.value.trim() && !emPct(el)) el.value = fmtMoeda(num(el.value)); }, true);
+// prepara os campos que aparecem na tela (teclado numérico no celular e valor formatado)
+function prepararCamposNum(raiz) {
+  if (!raiz || !raiz.querySelectorAll) return;
+  const lista = Array.from(raiz.querySelectorAll('input')); if (raiz.tagName === 'INPUT') lista.push(raiz);
+  lista.forEach(el => { if (el.dataset.numOk || !(ehMoeda(el) || ehDec(el))) return; el.dataset.numOk = '1'; el.setAttribute('inputmode', 'decimal'); el.setAttribute('autocomplete', 'off'); if (document.activeElement !== el && !emPct(el)) normalizarNum(el); });
+}
+new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) prepararCamposNum(n); }))).observe(document.documentElement, { childList: true, subtree: true });
 async function buscarCep(cep) {
   const d = soDig(cep);
   try {
@@ -4864,6 +4931,7 @@ async function infoArmazenamento() {
    registra a atualização e mostra as novidades ao administrador. Uma cópia ANTIGA do sistema não grava sobre dados mais novos sem confirmação. */
 const VERSAO_APP = (document.querySelector('meta[name="versao-sistema"]') || {}).content || '0';
 const NOVIDADES = [
+  { v: '2026.12.09-01', itens: ['Campos de dinheiro só aceitam números: fechamento e abertura do caixa, sangria, suprimento, vendas, pagamentos, contas a pagar e a receber, produtos, metas, fidelidade e conciliação. Letras são ignoradas, o ponto de milhar entra sozinho e, ao sair do campo, o valor fica no formato 1.234,50. Campos de percentual e markup também só aceitam números e vírgula.'] },
   { v: '2026.11.27-01', itens: ['Registro de atividades à prova de alteração: cada linha do Histórico de logs leva um selo calculado a partir da anterior. Se alguém alterar ou apagar uma linha direto no banco de dados, aparece um aviso vermelho no Histórico de logs, em Configurações → Segurança e no e-mail de monitoramento (com a linha exata). As linhas que já existiam foram seladas nesta atualização.'] },
   { v: '2026.11.26-01', itens: ['Usuárias / usuários: botões Bloquear e Desbloquear na lista, com motivo (ex.: "saiu da loja"). Usuário bloqueado não entra (nem pelo celular), sai da lista de vendedores e, se estiver usando o sistema, sai em até 15 segundos. Vendas, comissões e histórico continuam nos relatórios.', 'A lista avisa "Sem acesso há N dias" (30 ou mais) para lembrar de bloquear quem não trabalha mais na loja.', 'O login (usuário) agora pode ser alterado em Editar / senha: a pessoa entra com o login novo e a mesma senha. A troca fica no registro de atividades.', 'Backup criptografado: além da senha do backup da loja, cada arquivo novo também pode ser aberto pelo suporte da P.A.S com a chave de recuperação (um arquivo que fica só com a P.A.S). Se a loja esquecer a senha do backup, o suporte consegue restaurar. Backups gravados antes desta versão continuam abrindo só com a senha.'] },
   { v: '2026.11.23-01', itens: ['Devolução ao cliente: na troca/devolução, ao escolher devolver o valor, o sistema pergunta se foi em Dinheiro ou Pix; no cancelamento de venda, dá para informar se o valor voltou em dinheiro ou Pix. O caixa desconta da gaveta (dinheiro) ou do Pix, e o comprovante mostra a forma.', 'Trocas e Vendas realizadas: buscar a venda pela etiqueta, descrição do produto ou nome do cliente, não só pelo número do recibo.', 'Vale-troca não pode mais ser excluído/estornado: ele só baixa quando o cliente usa. Só cashback e presente de aniversário (dados pela loja) continuam podendo ser estornados.'] },
@@ -5419,7 +5487,7 @@ ACT.criarAtalho = async () => {
    quem: 'todos' | 'adm' (administrador e master) | 'master'. Cada pessoa vê só o que pode fazer. */
 const AJUDA_MAPA = [
   ['painel', 'todos', 'Resumo do dia: vendas, ticket médio, estoque, produtos abaixo do mínimo e condicionais atrasadas. Clique num cartão para ver o detalhe.'],
-  ['caixa', 'todos', 'Abertura do caixa com o troco, sangrias e suprimentos durante o dia e fechamento com a conferência do dinheiro, Pix e cartões (com relatório para imprimir).'],
+  ['caixa', 'todos', 'Abertura do caixa com o troco, sangrias e suprimentos durante o dia e fechamento com a conferência do dinheiro, Pix e cartões (com relatório para imprimir). Os valores aceitam só números: digite 1234,50 ou 1234 (vira 1.234,00).'],
   ['vendas', 'todos', 'Registrar a venda (leitor de código de barras ou busca), escolher o pagamento (dinheiro, Pix com QR Code, cartões, crediário, vale-troca), dar desconto e emitir o recibo. Embaixo ficam as vendas realizadas.'],
   ['condicionais', 'todos', 'Peças que o cliente leva para provar em casa: registrar a saída com termo e, na volta, fazer o acerto (o que voltou entra no estoque, o que ficou vira venda).'],
   ['trocas', 'todos', 'Troca ou devolução pelo número do recibo: as peças voltam ao estoque e o valor vira vale-troca ou é devolvido.'],
@@ -5597,6 +5665,7 @@ const AJUDA_PASSOS = [
   { t: 'Trocar a minha senha', quem: 'todos', ir: '', p: ['Clique no <b>cadeado</b> ao lado do seu nome, no canto do menu.', 'Digite a senha atual e a nova duas vezes (pelo menos 6 caracteres, com letras e números).', 'Salve.'] }
 ];
 const AJUDA_PERGUNTAS = [
+  { p: 'Como digito valores em reais? O campo não aceita letra.', quem: 'todos', r: 'Os campos de dinheiro só aceitam números e a vírgula dos centavos. Digite, por exemplo, 1234,50 (o ponto de milhar aparece sozinho). Se digitar só 50, ao sair do campo ele vira 50,00. O ponto do teclado numérico vira vírgula. Letras e outros símbolos são ignorados.' },
   { p: 'A venda saiu no nome do vendedor errado.', quem: 'adm', r: 'Em Vendas → Vendas realizadas, clique em vendedor na linha da venda, escolha o vendedor certo e informe o motivo. A comissão e a meta passam para ele; se a comissão do mês já foi fechada, a diferença entra como ajuste no próximo fechamento.' },
   { p: 'A venda não entrou na meta do vendedor.', quem: 'adm', rec: 'metas', r: 'A meta conta as vendas feitas no usuário do vendedor (quem estava logado ao finalizar). Venda feita no usuário de outra pessoa entra na meta dessa pessoa. Vendas canceladas e devoluções saem da conta.' },
   { p: 'Dei um presente ou cashback por engano. Como desfaço?', quem: 'adm', rec: 'cashback', r: 'Em Aniversários e cashback, clique em Estornar presente na linha do cliente, ou abra Clientes → Ver e clique em estornar no crédito. Informe o motivo. Só volta o que ainda não foi usado; o estorno fica no extrato e no histórico.' },
@@ -7123,6 +7192,7 @@ const MANUAL = [
     <p class="mn-dica">Regra: nunca entregue a senha do master à loja. Enquanto não existe master, um administrador consegue criar o primeiro; depois disso, só um master cria outro.</p>
     ${mnP('login', 'Tela de entrada (usuário e senha de cada pessoa).')}
     <p class="mn-dica">Quem sai da loja: <b>Bloquear</b> em Usuárias / usuários (com motivo), nunca apagar — o histórico continua. O bloqueio derruba na hora quem está usando o sistema (até 15 s) e as sessões do celular. O login pode ser trocado em Editar / senha; o registro de atividades guarda o antigo e o novo.</p>
+    <p class="mn-dica">Campos de dinheiro (desde 2026.12.09): máscara única em <code>CAMPOS_MOEDA</code> (só números e vírgula, milhar automático, 2 casas ao sair) e <code>CAMPOS_DEC</code> para percentual/markup. Campo novo de valor deve entrar numa dessas listas. <code>num()</code> lê "1.234" como 1234 (ponto de milhar sem vírgula).</p>
     <p class="mn-dica">Registro de atividades à prova de alteração (desde 2026.11.27): o servidor grava cada linha do Histórico de logs com um selo SHA-256 da linha anterior (coluna <code>cadeia</code> da tabela <code>logs</code>; último selo em <code>meta.__logsSelo</code>). A conferência refaz a corrente toda e acusa linha alterada, apagada (no meio ou no fim) ou incluída por fora. Limite: quem conhecer o método e recalcular a corrente inteira passa na conferência local; por isso o selo do dia vai no e-mail de monitoramento — compare com os e-mails antigos se houver suspeita.</p>` },
   { id: 'implantacao', t: 'Implantação numa loja nova (passo a passo)', h: `
     <ol class="mn-passos">
