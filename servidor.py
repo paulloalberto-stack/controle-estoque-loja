@@ -21,7 +21,7 @@ class ServidorHTTP(ThreadingHTTPServer):
             self.socket.setsockopt(_sock.SOL_SOCKET, _sock.SO_EXCLUSIVEADDRUSE, 1)
         super().server_bind()
 
-VERSAO_SERVIDOR = '2026.11.27-01'
+VERSAO_SERVIDOR = '2026.12.09-02'
 PORTA = int(os.environ.get('LOJA_PORTA') or 8787)   # outra porta só em testes
 ORIGENS_OK = {'http://127.0.0.1:%d' % PORTA, 'http://localhost:%d' % PORTA}
 MARCA = 'X-Controle-Estoque'   # cabeçalho que só o próprio sistema manda (outro site não consegue mandar sem permissão)
@@ -1280,13 +1280,18 @@ class Atendente(BaseHTTPRequestHandler):
                     if mexe:
                         log('RECUSADO pela licença: alteração em %s com a licença vencida' % mexe[0])
                         return self._erro(423, 'licença vencida: o sistema está em modo consulta e não registra vendas nem movimentações')
+                if isinstance(dados.get('_conflito'), list) and dados['_conflito']:
+                    return self._json(409, {'erro': 'outra janela ou outro computador alterou os mesmos dados ao mesmo tempo', 'conflitos': [str(x)[:80] for x in dados['_conflito'][:50]]})
                 r = b.gravar_parcial(int(dados.get('base') or 0), str(dados.get('cliente') or '')[:40], ups, aps, lis, mset, mdel, forcar='forcar=1' in self.path)
                 if 'conflitos' in r:
                     log('conflito de gravação (outra janela/computador): ' + ', '.join(r['conflitos'][:10]))
                     return self._json(409, {'erro': 'outra janela ou outro computador alterou os mesmos dados ao mesmo tempo', 'conflitos': r['conflitos'][:50]})
                 if not os.path.exists(os.path.join(PASTA_BACKUP, 'loja_' + datetime.date.today().isoformat() + '.sqlite')):
                     threading.Thread(target=copia_diaria, args=(b,), daemon=True).start()
-                return self._json(200, {'ok': True, 'versao': r['versao']})
+                resp = {'ok': True, 'versao': r['versao']}
+                if isinstance(dados.get('_recusado'), list) and dados['_recusado']:
+                    resp['recusado'] = [str(x)[:80] for x in dados['_recusado'][:20]]
+                return self._json(200, resp)
             if caminho == '/api/dados':
                 if isinstance(dados, dict) and situacao_licenca(b, dados.get('config'))['sit'] == 'bloqueada':
                     mudou = b.mudou_protegido(dados)
@@ -1632,6 +1637,14 @@ API_REDE_POST = ('/api/gravar', '/api/logs', '/api/login', '/api/sair')
 SEGREDOS_USUARIO = ('hash', 'sal', 'iter', 'alg', 'senha', 'pinHash', 'pinSal')
 SO_CAIXA = ('usuarios',)          # coleções que o celular não altera
 SO_CAIXA_META = ('config',)       # nem as configurações da loja
+# Vendedor pelo celular: só o que a venda, o cadastro de cliente e o inventário precisam (o servidor confere, não só a tela)
+VEND_SO_NOVOS = ('vendas', 'movs', 'creditos', 'receber', 'auditoria')   # só registros novos (não altera nem apaga os antigos)
+VEND_ALTERA = ('clientes', 'inventarios')                               # inclui e altera
+VEND_CONTAGEM = 'contagens'                                              # leituras do inventário: inclui; apaga só as próprias (desfazer)
+VEND_ID_TEXTO = ('auditoria', 'contagens')                               # ids em texto (idAud); as outras usam número inteiro
+VEND_PRODUTO = ('estoque', 'estqFundo', 'foto')                         # campos do produto que a venda/transferência/foto mudam
+VEND_NAO_VE = ('pagar', 'comissoes')                                     # coleções que o Vendedor não recebe
+VEND_CONFIG_OCULTA = ('bkCripto',)                                      # verificador da senha do backup
 
 
 def sem_senhas(lista):
@@ -1670,6 +1683,151 @@ def entrar_rede(b, login, senha):
     FALHAS[login] = f
     log('celular: senha errada para "%s"' % login)
     return None, 'usuário ou senha incorretos'
+
+
+def perfil_de(b, uid):
+    """perfil atual do usuário no banco (muda na hora se o administrador trocar)"""
+    if not b:
+        return ''
+    with b.trava:
+        return _perfil_de(b, uid)
+
+
+def _perfil_de(b, uid):
+    try:
+        for t in b._lista('usuarios') if 'usuarios' in b.colecoes() else []:
+            u = json.loads(t)
+            if u.get('id') == uid:
+                return u.get('perfil') or ''
+    except Exception:
+        pass
+    return ''
+
+
+def eh_vendedor(b, s):
+    return not s or perfil_de(b, s.get('uid')) not in ('admin', 'master')
+
+
+def _linha(b, nome, ident):
+    if nome not in b.colecoes():
+        return None
+    return b.c.execute('SELECT registro, ver FROM "%s" WHERE id=?' % nome, (str(ident),)).fetchone()
+
+
+def _registro(b, nome, ident):
+    r = _linha(b, nome, ident)
+    return json.loads(r[0]) if r else None
+
+
+def _id_ok(nome, ident):
+    if nome in VEND_ID_TEXTO:
+        return isinstance(ident, str) and re.match(r'[a-z0-9]{4,30}$', ident) is not None
+    return type(ident) is int and ident > 0
+
+
+def filtrar_vendedor(b, d, quem):
+    """o que o Vendedor pode gravar pelo celular; o resto é descartado e anotado no registro do servidor"""
+    cols, lis, fora = d.get('colecoes') or {}, d.get('listas') or {}, []
+    try:
+        base = int(d.get('base') or 0)
+    except (TypeError, ValueError):
+        base = 0
+    base = d['base'] = max(0, min(base, b.versao()))   # não deixa "base do futuro" passar por cima de outro computador
+    conflito = []
+    for nome, lista in list(lis.items()):   # lista inteira (coleção nova no celular): vira inclusão registro a registro, nunca substitui
+        lis.pop(nome)
+        regs = [r for r in (lista or []) if isinstance(r, dict) and r.get('id') is not None]
+        if regs and (nome in VEND_SO_NOVOS or nome in VEND_ALTERA or nome in (VEND_CONTAGEM, 'produtos')):
+            c = cols.setdefault(nome, {'upsert': [], 'apagar': []})
+            c['upsert'] = (c.get('upsert') or []) + regs
+        elif lista:
+            fora.append(nome)
+    novas = {}
+    for nome, c in cols.items():
+        ups, aps = c.get('upsert') or [], c.get('apagar') or []
+        if nome in VEND_SO_NOVOS or nome == VEND_CONTAGEM:
+            ok = []
+            for r in ups:
+                if not isinstance(r, dict) or not _id_ok(nome, r.get('id')):
+                    fora.append(nome + ' (número inválido)')
+                    continue
+                lin = _linha(b, nome, r.get('id'))
+                if lin is None:
+                    ok.append(r)
+                elif lin[0] == b._js(r):
+                    pass                                   # igual ao que já está gravado
+                elif (lin[1] or 0) > base:
+                    conflito.append(nome + ' ' + str(r.get('id')))   # outro computador gravou o mesmo número depois: responde 409
+                else:
+                    atual = json.loads(lin[0])
+                    dif = {k for k in set(r) | set(atual) if r.get(k) != atual.get(k)}
+                    if not dif <= {'cliente', 'endereco'}:   # nome do cliente atualizado em cascata: ignora sem aviso
+                        fora.append(nome + ' (alteração de registro antigo)')
+            apg = []
+            for ident in aps:
+                atual = _registro(b, nome, ident)
+                if nome == VEND_CONTAGEM and atual is not None and atual.get('por') == quem:
+                    apg.append(ident)
+                elif nome == 'auditoria' or atual is None:
+                    pass                                   # registro mais antigo cortado pelo limite de linhas (ou já apagado): ignora sem aviso
+                else:
+                    fora.append(nome + ' (exclusão)')
+            novas[nome] = {'upsert': ok, 'apagar': apg}
+        elif nome in VEND_ALTERA:
+            novas[nome] = {'upsert': ups, 'apagar': aps if nome == 'inventarios' else []}
+            if aps and nome != 'inventarios':
+                fora.append(nome + ' (exclusão)')
+        elif nome == 'produtos':
+            ok = []
+            for r in ups:
+                atual = _registro(b, 'produtos', r.get('id')) if isinstance(r, dict) else None
+                if atual is None:
+                    fora.append('produtos (produto novo)')
+                    continue
+                novo = dict(atual)
+                for k in VEND_PRODUTO:
+                    if k in r:
+                        novo[k] = r[k]
+                    else:
+                        novo.pop(k, None)
+                if novo != atual:
+                    ok.append(novo)
+                if any(r.get(k) != atual.get(k) for k in set(r) | set(atual) if k not in VEND_PRODUTO):
+                    fora.append('produtos (preço/custo/cadastro)')
+            novas[nome] = {'upsert': ok, 'apagar': []}
+            if aps:
+                fora.append('produtos (exclusão)')
+        elif ups or aps:
+            fora.append(nome)
+    d['colecoes'] = {k: v for k, v in novas.items() if v['upsert'] or v['apagar']}
+    d['listas'] = {}
+    m = d.get('meta') or {}
+    st = m.get('set') or {}
+    for k in list(st):
+        if k == 'seq' and isinstance(st[k], dict):   # contadores só sobem (não deixa reaproveitar número de venda)
+            atual = b.c.execute("SELECT valor FROM meta WHERE chave='seq'").fetchone()
+            atual = json.loads(atual[0]) if atual else {}
+            st[k] = dict(atual, **{c: max(int(v or 0), int(atual.get(c) or 0)) for c, v in st[k].items() if isinstance(v, (int, float))})
+        elif k != '_salvo':
+            v = st.pop(k)
+            if v not in ({}, [], '', None):   # chave vazia criada pelo celular (ex.: vinculos): ignora sem aviso
+                fora.append('meta ' + k)
+    m['del'] = []
+    if fora:
+        log('celular (%s, Vendedor): gravação recusada em %s' % (quem, ', '.join(sorted(set(fora)))[:300]))
+    d['_recusado'] = sorted(set(fora))
+    if conflito:
+        d['_conflito'] = conflito
+        log('celular (%s, Vendedor): conflito com outro computador em %s' % (quem, ', '.join(conflito[:10])))
+    return d
+
+
+def ocultar_vendedor(d):
+    for nome in VEND_NAO_VE:
+        d.pop(nome, None)
+    if isinstance(d.get('config'), dict):
+        d['config'] = {k: v for k, v in d['config'].items() if k not in VEND_CONFIG_OCULTA}
+    return d
 
 
 def usuario_ativo(b, uid):
@@ -1752,6 +1910,11 @@ class AtendenteRede(Atendente):
             (m.get('set') or {}).pop(k, None)
         if m.get('del'):
             m['del'] = [k for k in m['del'] if k not in SO_CAIXA_META]
+        s = sessao(self.headers.get('X-Sessao'))
+        if eh_vendedor(BANCO_ATIVO, s):
+            with BANCO_ATIVO.trava:
+                d = filtrar_vendedor(BANCO_ATIVO, d, (s or {}).get('nome', ''))
+            self.path = self.path.split('?')[0]   # Vendedor não força gravação por cima de outro computador
         return json.dumps(d, ensure_ascii=False).encode('utf-8')
 
     def do_GET(self):
@@ -1767,6 +1930,8 @@ class AtendenteRede(Atendente):
                     d = json.loads(b.ler_dados()) if not b.vazio() else {}
                     if isinstance(d.get('usuarios'), list):
                         d['usuarios'] = sem_senhas(d['usuarios'])
+                    if eh_vendedor(b, sessao(self.headers.get('X-Sessao'))):
+                        d = ocultar_vendedor(d)
                     corpo = json.dumps(d, ensure_ascii=False)
                     return self._enviar(200, '{"versao":%d,"dados":%s}' % (ver, corpo) if 'versao=1' in self.path else corpo)
                 q = urllib.parse.parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '')
@@ -1774,6 +1939,12 @@ class AtendenteRede(Atendente):
                 for grupo in ('colecoes', 'listas'):
                     if isinstance((m.get(grupo) or {}).get('usuarios'), list):
                         m[grupo]['usuarios'] = sem_senhas(m[grupo]['usuarios'])
+                if eh_vendedor(b, sessao(self.headers.get('X-Sessao'))):
+                    for grupo in ('colecoes', 'listas', 'apagados'):
+                        for nome in VEND_NAO_VE:
+                            (m.get(grupo) or {}).pop(nome, None)
+                    if isinstance((m.get('meta') or {}).get('config'), dict):
+                        m['meta']['config'] = ocultar_vendedor({'config': m['meta']['config']})['config']
                 return self._enviar(200, json.dumps(m, ensure_ascii=False))
             except Exception as e:
                 log('erro GET %s (celular): %r' % (caminho, e))

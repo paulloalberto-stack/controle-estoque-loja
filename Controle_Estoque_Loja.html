@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'self' http://127.0.0.1:8787 https://viacep.com.br https://brasilapi.com.br https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'">
-<meta name="versao-sistema" content="2026.12.09-01">
+<meta name="versao-sistema" content="2026.12.09-02">
 <meta name="atualizacao-url" content="https://raw.githubusercontent.com/paulloalberto-stack/controle-estoque-loja/main">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" id="favicon" href="data:,">
@@ -1037,6 +1037,7 @@ async function gravarParcial() {
   try {
     const r = await api('gravar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ base: srvVersao, cliente: CLIENTE }, d.out)) });
     snap = d.novo;
+    if (r && Array.isArray(r.recusado) && r.recusado.length) { await recarregarDoServidor('Parte do que foi feito aqui não foi gravada porque o seu perfil não permite (' + r.recusado.join(', ') + '). Os dados foram recarregados do banco: confira.'); return; }
   } catch (e) {
     if (e.status === 409) { await recarregarDoServidor('Outra janela ou outro computador alterou os mesmos dados ao mesmo tempo. Os dados foram recarregados do banco: confira e, se precisar, repita a última operação.'); return; }
     if (e.status === 423) { aviso('ATENÇÃO: ' + e.message, 'erro'); await recarregarDoServidor(); return; }
@@ -2085,21 +2086,44 @@ function avisoBaixos(itens) {
 ACT.verVenda = el => { const v = db.vendas.find(x => x.id === +el.dataset.id); mostrarDoc('Recibo da venda nº ' + nDoc(v.id), reciboHTML(v), '', whatsVenda(v)); };
 const valorPagoVenda = v => r2(Math.max(0, v.total - pagsVenda(v).filter(p => p.forma === CREDITO || p.forma === CREDIARIO).reduce((s, p) => s + (+p.valor || 0), 0) + db.receber.filter(r => r.venda === v.id && r.pagoEm).reduce((s, r) => s + (r.valorRecebido || r.valor), 0)));
 // devoluções em dinheiro ou Pix que saem do caixa: trocas devolvidas + vendas canceladas de outro caixa com devolução
+const valorDevTroca = t => t.destino === 'credito' ? 0 : (t.valorDev != null ? t.valorDev : t.valor || 0);
 function devolucoesCaixa(c) {
-  const l = db.trocas.filter(t => t.destino !== 'credito' && noCaixa(t.data, c)).map(t => ({ ts: t.data, forma: t.formaDev === 'Pix' ? 'Pix' : 'Dinheiro', valor: t.valor || 0, desc: `Troca nº ${nDoc(t.id)} · ${t.cliente || ''}` }));
-  db.vendas.filter(v => v.cancelada && v.devolucao && noCaixa(v.devolucao.em, c) && !noCaixa(v.data, c)).forEach(v => l.push({ ts: v.devolucao.em, forma: v.devolucao.forma, valor: v.devolucao.valor, desc: `Cancelamento da venda nº ${nDoc(v.id)} · ${v.cliente || ''}` }));
+  const l = db.trocas.filter(t => valorDevTroca(t) > 0 && noCaixa(t.data, c)).map(t => ({ ts: t.data, forma: t.formaDev === 'Pix' ? 'Pix' : 'Dinheiro', valor: valorDevTroca(t), desc: `Troca nº ${nDoc(t.id)} · ${t.cliente || ''}` }));
+  db.vendas.filter(v => v.cancelada && v.devolucao && noCaixa(v.devolucao.em, c)).forEach(v => {
+    // venda do mesmo caixa: o que ela trouxe nesta forma já saiu do esperado ao cancelar; sai do caixa só o que passar disso
+    // (ex.: pagou no cartão e foi devolvido em dinheiro, ou parcela do crediário recebida hoje e devolvida)
+    const mesma = noCaixa(v.data, c), entrou = mesma ? pagsVenda(v).filter(p => p.forma === v.devolucao.forma).reduce((s, p) => s + (+p.valor || 0), 0) : 0, val = r2(v.devolucao.valor - entrou);
+    if (val > 0.004) l.push({ ts: v.devolucao.em, forma: v.devolucao.forma, valor: val, desc: `Cancelamento da venda nº ${nDoc(v.id)} · ${v.cliente || ''}${mesma ? ' (devolvido além do que entrou em ' + v.devolucao.forma + ')' : ''}` });
+  });
   return l;
 }
+const trocasDaVenda = v => db.trocas.filter(t => t.venda === v.id);
+const destTroca = t => {
+  const velho = t.destino === 'credito' ? 'virou crédito' : (t.formaDev === 'Pix' ? 'devolvido por Pix' : 'dinheiro devolvido');
+  if (t.abatido === undefined) return velho;
+  const p = [];
+  if (t.abatido > 0.004) p.push('abatido das parcelas');
+  if (t.valorDev > 0.004) p.push(t.formaDev === 'Pix' ? 'devolvido por Pix' : 'dinheiro devolvido');
+  if (t.credito > 0.004) p.push('virou crédito');
+  return p.length ? p.join(' + ') : velho;
+};
+const devolvidoTroca = t => t.abatido === undefined ? (t.destino === 'credito' ? 0 : t.valor) : (t.valorDev || 0);
+const creditoTroca = t => t.abatido === undefined ? (t.destino === 'credito' ? t.valor : 0) : (t.credito || 0);
+const msgVendaComTroca = v => `A venda nº ${nDoc(v.id)} já teve troca/devolução (nº ${trocasDaVenda(v).map(t => nDoc(t.id)).join(', ')}). Ela não pode ser cancelada inteira: use Trocas e devoluções e devolva as peças que ainda estão com o cliente.`;
 ACT.cancelarVenda = el => {
   const v = db.vendas.find(x => x.id === +el.dataset.id);
+  if (!v || v.cancelada) return aviso('Esta venda já está cancelada.', 'erro');
+  if (trocasDaVenda(v).length) return aviso(msgVendaComTroca(v), 'erro');
   abrirModal('Cancelar venda nº ' + nDoc(v.id), `<p>Total ${fmtR(v.total)} · ${pecasV(v)} peça(s) · cliente ${esc(v.cliente || 'consumidor')}.</p><p>As peças <b>voltam para o estoque</b>.${parcelasVenda(v.id).length ? ' As parcelas do crediário em aberto são excluídas' + (parcelasVenda(v.id).some(r => r.pagoEm) ? ' (<b class="err">há parcelas já pagas: devolva o valor ao cliente</b>)' : '') + '.' : ''}${db.creditos.some(c => c.ref === 'Usado na venda nº ' + nDoc(v.id)) ? ' O crédito usado volta para o cliente.' : ''}</p><label>Motivo do cancelamento<input id="cv-motivo"></label>
     <div class="form2" style="margin-top:8px"><label>Devolução do valor ao cliente<select id="cv-devol"><option value="">Nenhuma (venda não paga, estorno no cartão ou crédito)</option><option value="Dinheiro">Devolvido em dinheiro</option><option value="Pix">Devolvido por Pix</option></select></label>
       <label>Valor devolvido (R$)<input id="cv-valor" inputmode="decimal" value="${fmtDec(valorPagoVenda(v))}"></label></div>
-    <p class="mut">Se a venda é de um caixa anterior, o valor devolvido hoje sai do caixa aberto (gaveta ou Pix). Venda do próprio caixa de hoje já sai do caixa ao cancelar.</p>`,
+    <p class="mut">Se a venda é de um caixa anterior, o valor devolvido hoje sai do caixa aberto (gaveta ou Pix). Venda do próprio caixa de hoje: o que entrou na mesma forma já sai do caixa ao cancelar; se devolver em outra forma (ex.: pagou no cartão e devolveu em dinheiro), a devolução sai da gaveta.</p>`,
     `<button class="btn perigo" data-act="confirmarCancelamento" data-id="${v.id}">Cancelar venda</button>`);
 };
 ACT.confirmarCancelamento = el => {
   const v = db.vendas.find(x => x.id === +el.dataset.id), motivo = $('#cv-motivo').value.trim();
+  if (!v || v.cancelada) { fecharModal(); return aviso('Esta venda já está cancelada.', 'erro'); }
+  if (trocasDaVenda(v).length) return aviso(msgVendaComTroca(v), 'erro');
   if (!motivo) return aviso('Informe o motivo.', 'erro');
   const fdev = ($('#cv-devol') || {}).value || '', vdev = r2(num(($('#cv-valor') || {}).value));
   if (fdev && !(vdev > 0)) return aviso('Informe o valor devolvido.', 'erro');
@@ -2695,7 +2719,10 @@ const ehMoeda = el => !!(el && el.tagName === 'INPUT' && el.matches && el.matche
 const ehDec = el => !!(el && el.tagName === 'INPUT' && el.matches && el.matches(CAMPOS_DEC));
 const fmtMoeda = v => (+v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 // desconto da venda / do acerto quando o tipo escolhido é %
-const emPct = el => { const sel = el.matches('input[data-f="venda.desc"]') ? $('select[data-f="venda.desct"]') : el.id === 'ac-desc' ? $('#ac-desct') : null; return !!(sel && sel.value === 'P'); };
+const emPct = el => {
+  if (el.classList && el.classList.contains('mt-fb')) { const tr = el.closest('tr'), bt = tr && tr.querySelector('.mt-bt'); return !!(bt && bt.value === 'pct'); }   // bônus da meta em % do vendido
+  const sel = el.matches('input[data-f="venda.desc"]') ? $('select[data-f="venda.desct"]') : el.id === 'ac-desc' ? $('#ac-desct') : null; return !!(sel && sel.value === 'P');
+};
 function mascaraNum(v, milhar) {
   let s = String(v || '').replace(/[^\d,]/g, '');
   const i = s.indexOf(',');
@@ -2722,8 +2749,12 @@ function formatarCampoNum(el) {
   let k = 0, p = 0; while (p < n.length && k < conta) { if (/[\d,]/.test(n[p])) k++; p++; }
   try { el.setSelectionRange(p, p); } catch (e) { }
 }
+// Dinheiro no estilo da maquininha: os números entram pela direita (1 → 0,01; 12 → 0,12; 1234 → 12,34). Sem vírgula.
+const ehCentavos = el => ehMoeda(el) && !emPct(el);
+const cursorNoFim = el => { try { const n = el.value.length; el.setSelectionRange(n, n); } catch (x) { } };
 document.addEventListener('keydown', e => {
   const el = e.target;
+  if (ehCentavos(el) && !e.ctrlKey && !e.metaKey && !e.altKey && e.key && e.key.length === 1) { if (!/\d/.test(e.key)) e.preventDefault(); return; }
   if (e.key === 'Delete' && ehMoeda(el) && el.selectionStart === el.selectionEnd && el.value[el.selectionStart] === '.') { el.setSelectionRange(el.selectionStart + 1, el.selectionStart + 1); return; }
   if (!(ehMoeda(el) || ehDec(el)) || e.ctrlKey || e.metaKey || e.altKey || !e.key || e.key.length !== 1) return;
   if (/\d/.test(e.key)) return;
@@ -2733,6 +2764,18 @@ document.addEventListener('keydown', e => {
 }, true);
 document.addEventListener('input', e => {
   const el = e.target; if (!(ehMoeda(el) || ehDec(el))) return;
+  if (ehCentavos(el)) {
+    if (e.inputType === 'insertFromPaste' || e.inputType === 'insertReplacementText') {   // valor colado: lê como número (1.234,56 / 1234.56 / R$ 50)
+      let t = el.value.replace(/[^\d,.]/g, '');
+      if (/,\d{3}\.\d{1,2}$/.test(t)) t = t.replace(/,/g, '').replace(/\.(\d{1,2})$/, ',$1');
+      else if (t.indexOf(',') < 0 && /\.\d{1,2}$/.test(t)) t = t.replace(/\.(\d{1,2})$/, ',$1');
+      el.value = t ? fmtMoeda(num(t)) : '';
+    } else {
+      const d = el.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 11);
+      el.value = d ? fmtMoeda(+d / 100) : '';
+    }
+    cursorNoFim(el); return;
+  }
   const pos = el.selectionStart, v = el.value;
   if (e.inputType === 'insertText' && e.data === '.' && pos > 0 && v[pos - 1] === '.') {
     const resto = v.slice(0, pos - 1) + v.slice(pos);
@@ -2745,6 +2788,21 @@ document.addEventListener('input', e => {
     el.value = t;
   }
   formatarCampoNum(el);
+}, true);
+// ao entrar num campo de dinheiro já preenchido, seleciona tudo: o 1º número digitado substitui o valor (como na maquininha)
+const focoCentavos = el => { if (el.value) { try { el.setSelectionRange(0, el.value.length); } catch (x) { } } else cursorNoFim(el); };
+document.addEventListener('focusin', e => { const el = e.target; if (ehCentavos(el)) { el._focoNovo = true; setTimeout(() => { if (document.activeElement === el) focoCentavos(el); }, 0); } }, true);
+document.addEventListener('click', e => { const el = e.target; if (!ehCentavos(el)) return; if (el._focoNovo) { el._focoNovo = false; focoCentavos(el); } else if (el.selectionStart === el.selectionEnd) cursorNoFim(el); }, true);
+// trocar R$ ⇄ % no desconto: refaz o número no formato novo
+document.addEventListener('change', e => {
+  const sel = e.target, pct = sel.value === 'P' || sel.value === 'pct';
+  const campos = sel.matches && sel.matches('select[data-f="venda.desct"]') ? [$('input[data-f="venda.desc"]')] : sel.id === 'ac-desct' ? [$('#ac-desc')]
+    : sel.classList && sel.classList.contains('mt-bt') ? [...sel.closest('tr').querySelectorAll('.mt-fb')] : [];
+  campos.forEach(campo => {
+    if (!campo || !campo.value.trim()) return;
+    const n = num(campo.value); campo.value = !n ? '' : pct ? String(n).replace('.', ',') : fmtMoeda(n);
+    campo.dispatchEvent(new Event('input', { bubbles: true }));
+  });
 }, true);
 document.addEventListener('focusout', e => { const el = e.target; if (ehMoeda(el) && el.value.trim() && !emPct(el)) el.value = fmtMoeda(num(el.value)); }, true);
 // prepara os campos que aparecem na tela (teclado numérico no celular e valor formatado)
@@ -3208,12 +3266,21 @@ ACT.buscarVendaTroca = () => {
 ACT.escolherVendaTroca = el => { trocaVenda = +el.dataset.id; render(); };
 ACT.cancelarTroca = () => { trocaVenda = null; trocaBusca = ''; render(); };
 document.addEventListener('change', e => { if (e.target && e.target.id === 'tr-dest') { const l = $('#tr-forma-l'); if (l) l.hidden = e.target.value === 'credito'; } });
+// quanto da venda foi pago em dinheiro/Pix/cartão (sem crédito do cliente nem crediário em aberto), menos o que já foi devolvido em dinheiro
+const pagoDevolvivel = v => Math.max(0, r2(valorPagoVenda(v) - trocasDaVenda(v).reduce((s, t) => s + valorDevTroca(t), 0)));
 ACT.confirmarTroca = () => {
   const v = db.vendas.find(x => x.id === +$('#troca').dataset.venda), dest = $('#tr-dest').value;
+  if (!v || v.cancelada) return aviso('Esta venda foi cancelada.', 'erro');
   const sel = $$('.tr-q').map(i => ({ k: +i.dataset.k, q: Math.min(int(i.value), +i.max), un: +i.dataset.un })).filter(x => x.q > 0);
   if (!sel.length) return aviso('Informe a quantidade a devolver.', 'erro');
+  // 1º abate as parcelas do crediário ainda em aberto; o resto vai para o destino escolhido.
+  // Devolução em dinheiro/Pix só até o que a cliente pagou de fato: a parte paga com crédito (vale, cashback, presente) volta como crédito.
+  const jaDev = trocasDaVenda(v).reduce((s, t) => s + (t.valor || 0), 0);
+  const valor = r2(Math.min(sel.reduce((s, x) => s + x.q * x.un, 0), Math.max(0, v.total - jaDev))), abertas = parcelasVenda(v.id).filter(r => !r.pagoEm);
+  const abate = r2(Math.min(valor, abertas.reduce((s, r) => s + r.valor, 0))), resto = r2(valor - abate);
+  const dev = dest === 'credito' ? 0 : r2(Math.min(resto, pagoDevolvivel(v))), credVal = r2(resto - dev);
   let c = v.clienteId ? cli(v.clienteId) : null;
-  if (!c && dest === 'credito') {
+  if (!c && credVal > 0.004) {
     const txt = $('#tr-cli').value.trim(); c = acharCliente(txt);
     if (!c) { const tel = $('#tr-tel').value.trim(); if (!txt || soDig(tel).length < 8) return aviso('Para gerar crédito, informe o cliente (nome e telefone).', 'erro'); c = clientePorDados(txt, tel, '', ''); }
     v.clienteId = c.id; if (!v.cliente) v.cliente = c.nome;
@@ -3221,9 +3288,17 @@ ACT.confirmarTroca = () => {
   const t = { id: db.seq.troca++, data: agora(), usuario: eu.nome, venda: v.id, vendaUsuarioId: v.usuarioId, clienteId: c ? c.id : null, cliente: c ? c.nome : v.cliente, destino: dest, motivo: $('#tr-mot').value.trim(), itens: [] };
   if (dest !== 'credito') t.formaDev = ($('#tr-forma') || {}).value === 'Pix' ? 'Pix' : 'Dinheiro';
   sel.forEach(x => { const i = v.itens[x.k], p = prod(i.prod); t.itens.push(Object.assign({}, i, { qtd: x.q, preco: x.un })); if (p) { p.estoque += x.q; mov(p, 'TROCA / DEVOLUÇÃO', x.q, `Troca nº ${nDoc(t.id)} – venda nº ${nDoc(v.id)}`); } });
-  t.valor = r2(t.itens.reduce((s, i) => s + i.qtd * i.preco, 0));
-  if (dest === 'credito') db.creditos.push({ id: db.seq.cred++, data: t.data, clienteId: c.id, valor: t.valor, ref: 'Troca nº ' + nDoc(t.id) + ' (venda nº ' + nDoc(v.id) + ')', usuario: eu.nome });
+  t.valor = valor; t.abatido = abate; t.credito = credVal; if (dest !== 'credito') t.valorDev = dev;
+  if (abate > 0) {   // das últimas parcelas para as primeiras
+    let falta = abate; t.parcelas = [];
+    abertas.slice().reverse().forEach(r => { if (falta <= 0.004) return; const a = r2(Math.min(r.valor, falta)); r.valor = r2(r.valor - a); falta = r2(falta - a); t.parcelas.push({ id: r.id, parcela: r.parcela, valor: a }); });
+    db.receber = db.receber.filter(r => r.venda !== v.id || r.pagoEm || r.valor > 0.004);
+    registrar('Parcelas abatidas pela devolução', `Troca nº ${nDoc(t.id)} · venda nº ${nDoc(v.id)} · ${fmtR(abate)}`);
+  }
+  if (credVal > 0.004) db.creditos.push({ id: db.seq.cred++, data: t.data, clienteId: c.id, valor: credVal, ref: 'Troca nº ' + nDoc(t.id) + ' (venda nº ' + nDoc(v.id) + ')', usuario: eu.nome });
+  t.cashbackEstornado = estornarCashback(v, v.total > 0 ? valor / v.total : 1, ` – devolução nº ${nDoc(t.id)}`);
   db.trocas.push(t);
+  if (dest !== 'credito' && credVal > 0.004) aviso(`Só ${fmtR(dev)} foram pagos em dinheiro/Pix/cartão nesta venda: ${fmtR(credVal)} voltaram como crédito do cliente.`, 'erro');
   if (!salvar()) return;
   trocaVenda = null; render();
   mostrarDoc(dest === 'credito' ? 'Troca registrada – vale-troca' : 'Devolução registrada', valeTrocaHTML(t), '',
@@ -3234,13 +3309,17 @@ function valeTrocaHTML(t) {
   return via => `${cabDoc(cred ? 'VALE-TROCA' : 'COMPROVANTE DE DEVOLUÇÃO', t.id, t.data, via)}
   <div class="dados"><div><b>Cliente:</b> ${esc(t.cliente || '—')}</div><div><b>Venda original:</b> nº ${nDoc(t.venda)}</div><div><b>Atendimento:</b> ${esc(t.usuario)}</div><div><b>Motivo:</b> ${esc(t.motivo || '—')}</div></div>
   <table><thead><tr>${TH_ITEM}<th>Qtd</th><th>Valor</th></tr></thead><tbody>${t.itens.map(i => `<tr>${linhaItem(i)}<td style="text-align:right">${i.qtd}</td><td style="text-align:right">${fmtR(i.qtd * i.preco)}</td></tr>`).join('')}</tbody></table>
-  <div class="tot"><b>${cred ? 'CRÉDITO GERADO' : 'VALOR DEVOLVIDO' + (t.formaDev ? ' EM ' + t.formaDev.toUpperCase() : '')}: ${fmtR(t.valor)}</b>${cred && t.clienteId ? `<br>Crédito disponível do cliente hoje: ${fmtR(saldoCredito(t.clienteId))}` : ''}</div>
+  <div class="tot">${t.abatido === undefined ? `<b>${cred ? 'CRÉDITO GERADO' : 'VALOR DEVOLVIDO' + (t.formaDev ? ' EM ' + t.formaDev.toUpperCase() : '')}: ${fmtR(t.valor)}</b>` : [
+    t.abatido > 0 ? `<b>ABATIDO DAS PARCELAS DO CREDIÁRIO: ${fmtR(t.abatido)}</b>` : '',
+    t.valorDev > 0 ? `<b>VALOR DEVOLVIDO${t.formaDev ? ' EM ' + t.formaDev.toUpperCase() : ''}: ${fmtR(t.valorDev)}</b>` : '',
+    t.credito > 0 ? `<b>CRÉDITO GERADO: ${fmtR(t.credito)}</b>` : '',
+    t.cashbackEstornado > 0 ? `Cashback da venda estornado: ${fmtR(t.cashbackEstornado)}` : ''].filter(Boolean).join('<br>')}${t.clienteId && (cred || t.credito > 0) ? `<br>Crédito disponível do cliente hoje: ${fmtR(saldoCredito(t.clienteId))}` : ''}</div>
   ${fimDoc(`${cred ? 'O crédito acima pode ser usado em compras nesta loja, informando o nome ou telefone do cliente.' : 'Declaro que recebi o valor acima referente à devolução das peças relacionadas.'}`, [`${esc(t.cliente || 'Cliente')}`, `${esc(t.usuario)} (loja)`], qrTexto(cred ? 'Vale-troca' : 'Devolução', t.id, t.data, t.valor, t.cliente))}`;
 }
 function tabelaTrocas() {
   const l = db.trocas.slice(-30).reverse();
   if (!l.length) return '<p class="vazio">Nenhuma troca registrada.</p>';
-  return `<div class="tabw"><table class="tb"><thead><tr><th>Nº</th><th>Data</th><th>Venda</th><th>Cliente</th><th class="n">Peças</th><th class="n">Valor</th><th>Destino</th><th>Motivo</th><th></th></tr></thead><tbody>${l.map(t => `<tr><td>${nDoc(t.id)}</td><td>${fmtDH(t.data)}</td><td>${nDoc(t.venda)}</td><td>${esc(t.cliente || '—')}</td><td class="n">${t.itens.reduce((s, i) => s + i.qtd, 0)}</td><td class="n">${fmtR(t.valor)}</td><td>${t.destino === 'credito' ? '<span class="tag ab">crédito</span>' : `<span class="tag zr">devolvido${t.formaDev === 'Pix' ? ' · Pix' : ' · dinheiro'}</span>`}</td><td>${esc(t.motivo)}</td><td><button class="lnk" data-act="verTroca" data-id="${t.id}">Comprovante</button></td></tr>`).join('')}</tbody><tfoot><tr><td colspan="4">Total · ${l.length} troca(s)</td><td class="n">${somar(l, pecasDe)}</td><td class="n">${fmtR(somar(l, t => t.valor))}</td><td colspan="3">crédito ${fmtR(somar(l.filter(t => t.destino === 'credito'), t => t.valor))} · devolvido ${fmtR(somar(l.filter(t => t.destino !== 'credito'), t => t.valor))}</td></tr></tfoot></table></div>`;
+  return `<div class="tabw"><table class="tb"><thead><tr><th>Nº</th><th>Data</th><th>Venda</th><th>Cliente</th><th class="n">Peças</th><th class="n">Valor</th><th>Destino</th><th>Motivo</th><th></th></tr></thead><tbody>${l.map(t => `<tr><td>${nDoc(t.id)}</td><td>${fmtDH(t.data)}</td><td>${nDoc(t.venda)}</td><td>${esc(t.cliente || '—')}</td><td class="n">${t.itens.reduce((s, i) => s + i.qtd, 0)}</td><td class="n">${fmtR(t.valor)}</td><td>${t.destino === 'credito' && t.abatido === undefined ? '<span class="tag ab">crédito</span>' : `<span class="tag ${devolvidoTroca(t) > 0.004 ? 'zr' : 'ab'}">${destTroca(t)}</span>`}</td><td>${esc(t.motivo)}</td><td><button class="lnk" data-act="verTroca" data-id="${t.id}">Comprovante</button></td></tr>`).join('')}</tbody><tfoot><tr><td colspan="4">Total · ${l.length} troca(s)</td><td class="n">${somar(l, pecasDe)}</td><td class="n">${fmtR(somar(l, t => t.valor))}</td><td colspan="3">crédito ${fmtR(somar(l, creditoTroca))} · devolvido ${fmtR(somar(l, devolvidoTroca))} · abatido ${fmtR(somar(l, t => t.abatido || 0))}</td></tr></tfoot></table></div>`;
 }
 ACT.verTroca = el => { const t = db.trocas.find(x => x.id === +el.dataset.id); mostrarDoc('Troca nº ' + nDoc(t.id), valeTrocaHTML(t)); };
 
@@ -3961,7 +4040,8 @@ function calcComissao(u, de, ate) {
   const r = regraCom(u), lin = [];
   const vs = vendasValidas().filter(v => v.usuarioId === u.id && noPeriodo(v.data, de, ate));
   const trocas = db.trocas.filter(t => t.vendaUsuarioId === u.id && noPeriodo(t.data, de, ate));
-  const dev = r2(trocas.reduce((s, t) => s + t.valor, 0)), tot = r2(vs.reduce((s, v) => s + v.total, 0));
+  const devT = t => r.base === 'recebido' ? r2(t.valor - (t.abatido || 0)) : t.valor;
+  const dev = r2(trocas.reduce((s, t) => s + devT(t), 0)), tot = r2(vs.reduce((s, v) => s + v.total, 0));
   let bruto;
   if (r.base === 'recebido') {
     vs.forEach(v => {
@@ -3977,7 +4057,7 @@ function calcComissao(u, de, ate) {
     vs.forEach(v => lin.push({ data: v.data, tipo: 'Venda', doc: 'Venda nº ' + nDoc(v.id), cliente: v.cliente || 'Consumidor', det: pagsVenda(v).map(p => p.forma).join(' + '), venda: v.total, valor: v.total }));
     bruto = tot;
   }
-  trocas.forEach(t => lin.push({ data: t.data, tipo: 'Devolução / troca', doc: `Troca nº ${nDoc(t.id)} (venda nº ${nDoc(t.venda)})`, cliente: t.cliente || '', det: t.destino === 'credito' ? 'virou crédito' : (t.formaDev === 'Pix' ? 'devolvido por Pix' : 'dinheiro devolvido'), venda: 0, valor: -t.valor }));
+  trocas.forEach(t => lin.push({ data: t.data, tipo: 'Devolução / troca', doc: `Troca nº ${nDoc(t.id)} (venda nº ${nDoc(t.venda)})`, cliente: t.cliente || '', det: destTroca(t), venda: 0, valor: -devT(t) }));
   lin.sort((a, b) => a.data.localeCompare(b.data));
   const base = r2(Math.max(0, bruto - dev)), com = aplicarRegra(r, base);
   return { regra: r, linhas: lin, n: vs.length, pecas: vs.reduce((s, v) => s + pecasV(v), 0), tot, bruto, dev, base, com, pct: base ? r2(com / base * 100) : (r.tipo === 'fixo' ? r.pct : 0) };
@@ -4065,6 +4145,9 @@ ACT.comFecharTodas = () => { const { de, ate } = periodoCom(); abrirFechamento(v
 ACT.comConfirmar = el => {
   const { de, ate } = periodoCom(), conta = $('#fc-conta').checked, venc = $('#fc-venc').value || hoje(); let n = 0;
   db.comissoes = db.comissoes || []; db.seq.comf = db.seq.comf || 1;
+  if (de > ate) return aviso('A data inicial é depois da final.', 'erro');
+  const cruza = el.dataset.ids.split(',').map(Number).map(id => db.comissoes.find(f => f.uid === id && !(f.de === de && f.ate === ate) && f.de <= ate && f.ate >= de)).filter(Boolean);
+  if (cruza.length) return aviso(`Já existe comissão fechada em parte deste período: ${cruza.map(f => f.nome + ' (' + periodoTxt2(f.de, f.ate) + ')').join('; ')}. Feche só os dias que ainda não foram fechados, ou reabra o fechamento anterior.`, 'erro');
   el.dataset.ids.split(',').map(Number).forEach(id => {
     const u = db.usuarios.find(x => x.id === id), x = linhaResumo(u, de, ate); if (x.f || x.total <= 0) return;
     const f = { id: db.seq.comf++, uid: u.id, nome: u.nome, de, ate, regra: regraCom(u), regraTxt: textoRegra(u), n: x.c.n, tot: x.c.tot, bruto: x.c.bruto, dev: x.c.dev, base: x.c.base, pct: x.c.pct, com: x.c.com, ajustes: x.aj, total: x.total, quando: agora(), por: eu.nome, contaId: 0 };
@@ -4931,7 +5014,16 @@ async function infoArmazenamento() {
    registra a atualização e mostra as novidades ao administrador. Uma cópia ANTIGA do sistema não grava sobre dados mais novos sem confirmação. */
 const VERSAO_APP = (document.querySelector('meta[name="versao-sistema"]') || {}).content || '0';
 const NOVIDADES = [
-  { v: '2026.12.09-01', itens: ['Campos de dinheiro só aceitam números: fechamento e abertura do caixa, sangria, suprimento, vendas, pagamentos, contas a pagar e a receber, produtos, metas, fidelidade e conciliação. Letras são ignoradas, o ponto de milhar entra sozinho e, ao sair do campo, o valor fica no formato 1.234,50. Campos de percentual e markup também só aceitam números e vírgula.'] },
+  { v: '2026.12.09-02', itens: [
+    'Campos de dinheiro no estilo da maquininha: os números entram pela direita, sem digitar vírgula (para R$ 1.234,50 digite 123450). Tocar num campo já preenchido seleciona o valor para trocar. No desconto, trocar entre R$ e % refaz o número.',
+    'Venda que já teve troca ou devolução não pode mais ser cancelada inteira (as peças e o dinheiro voltavam em dobro): devolva o restante em Trocas e devoluções.',
+    'Devolução estorna o cashback da venda, na proporção das peças devolvidas. Cashback que já venceu não é descontado de novo (antes ficava negativo em dobro).',
+    'Devolução de venda no crediário abate primeiro as parcelas em aberto. "Devolver o valor" em dinheiro/Pix só vai até o que o cliente pagou de fato; a parte paga com vale-troca, cashback ou presente volta como crédito.',
+    'Cancelar no mesmo dia uma venda paga no cartão e devolver em dinheiro agora tira o valor da gaveta no fechamento do caixa.',
+    'Comissão: não deixa fechar um período que cruza outro já fechado do mesmo vendedor (pagava duas vezes).',
+    'Celular: o servidor confere o perfil. O Vendedor só registra vendas, clientes, contagem do inventário e baixa de estoque; não altera preço, custo, vendas antigas nem contas, e não recebe contas a pagar e comissões. Se algo for recusado, o celular avisa e recarrega.',
+    'Comissão sobre o recebido: a devolução que só abateu parcelas do crediário não é descontada de novo. Lista de trocas mostra quanto foi devolvido, virou crédito ou abateu parcelas.'] },
+  { v: '2026.12.09-01', itens: ['Campos de dinheiro só aceitam números, no estilo da maquininha: os números entram pela direita, sem digitar vírgula (1 → 0,01; 1234 → 12,34; 123450 → 1.234,50). Vale para caixa, sangria, suprimento, vendas, pagamentos, contas a pagar e a receber, produtos, metas, fidelidade e conciliação. Campos de percentual e markup só aceitam números e vírgula.'] },
   { v: '2026.11.27-01', itens: ['Registro de atividades à prova de alteração: cada linha do Histórico de logs leva um selo calculado a partir da anterior. Se alguém alterar ou apagar uma linha direto no banco de dados, aparece um aviso vermelho no Histórico de logs, em Configurações → Segurança e no e-mail de monitoramento (com a linha exata). As linhas que já existiam foram seladas nesta atualização.'] },
   { v: '2026.11.26-01', itens: ['Usuárias / usuários: botões Bloquear e Desbloquear na lista, com motivo (ex.: "saiu da loja"). Usuário bloqueado não entra (nem pelo celular), sai da lista de vendedores e, se estiver usando o sistema, sai em até 15 segundos. Vendas, comissões e histórico continuam nos relatórios.', 'A lista avisa "Sem acesso há N dias" (30 ou mais) para lembrar de bloquear quem não trabalha mais na loja.', 'O login (usuário) agora pode ser alterado em Editar / senha: a pessoa entra com o login novo e a mesma senha. A troca fica no registro de atividades.', 'Backup criptografado: além da senha do backup da loja, cada arquivo novo também pode ser aberto pelo suporte da P.A.S com a chave de recuperação (um arquivo que fica só com a P.A.S). Se a loja esquecer a senha do backup, o suporte consegue restaurar. Backups gravados antes desta versão continuam abrindo só com a senha.'] },
   { v: '2026.11.23-01', itens: ['Devolução ao cliente: na troca/devolução, ao escolher devolver o valor, o sistema pergunta se foi em Dinheiro ou Pix; no cancelamento de venda, dá para informar se o valor voltou em dinheiro ou Pix. O caixa desconta da gaveta (dinheiro) ou do Pix, e o comprovante mostra a forma.', 'Trocas e Vendas realizadas: buscar a venda pela etiqueta, descrição do produto ou nome do cliente, não só pelo número do recibo.', 'Vale-troca não pode mais ser excluído/estornado: ele só baixa quando o cliente usa. Só cashback e presente de aniversário (dados pela loja) continuam podendo ser estornados.'] },
@@ -5487,10 +5579,10 @@ ACT.criarAtalho = async () => {
    quem: 'todos' | 'adm' (administrador e master) | 'master'. Cada pessoa vê só o que pode fazer. */
 const AJUDA_MAPA = [
   ['painel', 'todos', 'Resumo do dia: vendas, ticket médio, estoque, produtos abaixo do mínimo e condicionais atrasadas. Clique num cartão para ver o detalhe.'],
-  ['caixa', 'todos', 'Abertura do caixa com o troco, sangrias e suprimentos durante o dia e fechamento com a conferência do dinheiro, Pix e cartões (com relatório para imprimir). Os valores aceitam só números: digite 1234,50 ou 1234 (vira 1.234,00).'],
+  ['caixa', 'todos', 'Abertura do caixa com o troco, sangrias e suprimentos durante o dia e fechamento com a conferência do dinheiro, Pix e cartões (com relatório para imprimir). Os valores aceitam só números, no estilo da maquininha: para R$ 1.234,50 digite 123450 (os números entram pela direita).'],
   ['vendas', 'todos', 'Registrar a venda (leitor de código de barras ou busca), escolher o pagamento (dinheiro, Pix com QR Code, cartões, crediário, vale-troca), dar desconto e emitir o recibo. Embaixo ficam as vendas realizadas.'],
   ['condicionais', 'todos', 'Peças que o cliente leva para provar em casa: registrar a saída com termo e, na volta, fazer o acerto (o que voltou entra no estoque, o que ficou vira venda).'],
-  ['trocas', 'todos', 'Troca ou devolução pelo número do recibo: as peças voltam ao estoque e o valor vira vale-troca ou é devolvido.'],
+  ['trocas', 'todos', 'Troca ou devolução pelo número do recibo: as peças voltam ao estoque e o valor vira vale-troca ou é devolvido. Venda no crediário abate primeiro as parcelas em aberto; em dinheiro/Pix só se devolve o que foi pago de fato (o resto volta como crédito). O cashback da venda é estornado na mesma proporção.'],
   ['creditos', 'todos', 'Vale-troca e créditos: saldo que cada cliente ainda tem (vale-troca, cashback e presente), vencimentos, movimentações, extrato do cliente, Excel e lista para imprimir.'],
   ['clientes', 'todos', 'Cadastro de clientes, compras, condicionais e créditos (vale-troca) de cada um, com a autorização de mensagens de promoção (LGPD). O administrador tem o botão Privacidade (LGPD) e, em Ver, a cópia dos dados e a anonimização.'],
   ['fidelidade', 'todos', 'Aniversariantes do dia, da semana e do mês com WhatsApp pronto, presente de aniversário e cashback das compras (recurso Premium).'],
@@ -5665,12 +5757,15 @@ const AJUDA_PASSOS = [
   { t: 'Trocar a minha senha', quem: 'todos', ir: '', p: ['Clique no <b>cadeado</b> ao lado do seu nome, no canto do menu.', 'Digite a senha atual e a nova duas vezes (pelo menos 6 caracteres, com letras e números).', 'Salve.'] }
 ];
 const AJUDA_PERGUNTAS = [
-  { p: 'Como digito valores em reais? O campo não aceita letra.', quem: 'todos', r: 'Os campos de dinheiro só aceitam números e a vírgula dos centavos. Digite, por exemplo, 1234,50 (o ponto de milhar aparece sozinho). Se digitar só 50, ao sair do campo ele vira 50,00. O ponto do teclado numérico vira vírgula. Letras e outros símbolos são ignorados.' },
+  { p: 'Como digito valores em reais? O campo não aceita letra.', quem: 'todos', r: 'Os campos de dinheiro funcionam como a maquininha: digite só os números, sem vírgula, e eles entram pela direita. Para R$ 50,00 digite 5000; para R$ 1.234,50 digite 123450. Ao tocar num campo que já tem valor, ele fica todo selecionado: o primeiro número digitado substitui o valor. O Backspace apaga o último número. Letras, vírgula e ponto são ignorados. Ao trocar o desconto entre R$ e %, o número é refeito no formato novo. No desconto em %, digite o percentual normal (ex.: 10).' },
   { p: 'A venda saiu no nome do vendedor errado.', quem: 'adm', r: 'Em Vendas → Vendas realizadas, clique em vendedor na linha da venda, escolha o vendedor certo e informe o motivo. A comissão e a meta passam para ele; se a comissão do mês já foi fechada, a diferença entra como ajuste no próximo fechamento.' },
   { p: 'A venda não entrou na meta do vendedor.', quem: 'adm', rec: 'metas', r: 'A meta conta as vendas feitas no usuário do vendedor (quem estava logado ao finalizar). Venda feita no usuário de outra pessoa entra na meta dessa pessoa. Vendas canceladas e devoluções saem da conta.' },
   { p: 'Dei um presente ou cashback por engano. Como desfaço?', quem: 'adm', rec: 'cashback', r: 'Em Aniversários e cashback, clique em Estornar presente na linha do cliente, ou abra Clientes → Ver e clique em estornar no crédito. Informe o motivo. Só volta o que ainda não foi usado; o estorno fica no extrato e no histórico.' },
   { p: 'O cashback do cliente sumiu.', quem: 'adm', rec: 'cashback', r: 'Provavelmente venceu: crédito com validade que não é usado a tempo vence sozinho e aparece no extrato do cliente como "Cashback vencido". Veja em Aniversários e cashback → Extrato do cashback.' },
-  { p: 'Cancelei uma venda que tinha gerado cashback.', quem: 'adm', rec: 'cashback', r: 'O cashback daquela venda é estornado junto. Se o cliente já tinha usado o crédito, o saldo dele pode ficar negativo e é descontado da próxima vez.' },
+  { p: 'Cancelei uma venda que tinha gerado cashback.', quem: 'adm', rec: 'cashback', r: 'O cashback daquela venda é estornado junto. A parte que já venceu não é descontada de novo. Se o cliente já usou o cashback, o saldo dele pode ficar negativo e é descontado da próxima vez. Na devolução de parte das peças, o estorno é proporcional (devolveu metade, estorna metade).' },
+  { p: 'Não consigo cancelar uma venda: diz que já teve troca.', quem: 'adm', r: 'Venda que já teve troca ou devolução não pode ser cancelada inteira, porque as peças devolvidas e o valor delas voltariam duas vezes. Vá em Trocas e devoluções, busque a venda e devolva as peças que ainda estão com o cliente.' },
+  { p: 'Pedi para devolver em dinheiro, mas virou crédito. Por quê?', quem: 'todos', r: 'Em dinheiro ou Pix só se devolve o que o cliente pagou de fato. A parte paga com vale-troca, cashback ou presente volta como crédito para ele. Se a venda foi no crediário, a devolução primeiro abate as parcelas que ele ainda deve. O comprovante mostra cada parte.' },
+  { p: 'Não deixa fechar a comissão: diz que já existe comissão em parte do período.', quem: 'adm', r: 'Para não pagar duas vezes, o período fechado não pode cruzar outro já fechado do mesmo vendedor. Feche só os dias que faltam (ex.: se 01 a 30/11 já foi fechado, feche a partir de 01/12) ou reabra o fechamento anterior e feche tudo junto.' },
   { p: 'O desconto da promoção soma com o desconto da venda?', quem: 'todos', rec: 'promocoes', r: 'Sim. A peça já entra no carrinho com o preço da promoção, e o campo Desconto da venda é aplicado em cima do total, como sempre. Use com cuidado.' },
   { p: 'A promoção não apareceu no preço.', quem: 'todos', rec: 'promocoes', r: 'Confira em Promoções se ela está Ativa (a data de hoje está entre o início e o fim) e se o produto entra no filtro (tipo, marca, coleção ou códigos). Peças que já estavam no carrinho antes da promoção começar precisam ser tiradas e passadas de novo.' },
   { p: 'Posso vender enquanto faço o inventário?', quem: 'adm', rec: 'inventario', r: 'Pode. Para cada produto, o sistema considera o que foi contado mais as vendas e entradas feitas depois da contagem dele. O ideal é não vender uma peça que ainda não foi contada; se vender, conte o produto de novo depois ou corrija a contagem.' },
@@ -5702,7 +5797,7 @@ const AJUDA_PERGUNTAS = [
   { p: 'Como mando o recibo pelo WhatsApp?', quem: 'todos', r: 'No recibo da venda, clique em WhatsApp (PDF). O sistema gera o PDF do recibo para enviar ao cliente.' },
   { p: 'O cliente quer trocar mas não tem o recibo.', quem: 'todos', r: 'Em Trocas e devoluções, digite ou passe o leitor na etiqueta da peça (ou parte da descrição, ou o nome do cliente) e clique em Buscar venda: aparecem as vendas com aquela peça. Em Vendas → Vendas realizadas também há o campo Buscar.' },
   { p: 'Dá para apagar um vale-troca lançado errado?', quem: 'adm', r: 'Não. O vale-troca é dinheiro do cliente e só baixa quando ele usa numa compra. Se a troca foi registrada errada, o caminho é o cliente usar o crédito numa venda. Cashback e presente de aniversário (dados pela loja) ainda podem ser estornados, com motivo.' },
-  { p: 'Cancelei uma venda e devolvi o dinheiro ao cliente. Como registro?', quem: 'adm', r: 'Ao cancelar, escolha em Devolução do valor ao cliente se foi em Dinheiro ou Pix e confira o valor. Se a venda é de um caixa anterior, o valor sai do caixa aberto; se é do caixa de hoje, cancelar já tira a venda do caixa.' },
+  { p: 'Cancelei uma venda e devolvi o dinheiro ao cliente. Como registro?', quem: 'adm', r: 'Ao cancelar, escolha em Devolução do valor ao cliente se foi em Dinheiro ou Pix e confira o valor. Se a venda é de um caixa anterior, o valor sai do caixa aberto. Se é do caixa de hoje, cancelar já tira a venda do caixa; mas se o cliente pagou numa forma e você devolveu em outra (ex.: cartão e devolveu em dinheiro), a devolução sai da gaveta no fechamento.' },
   { p: 'O que significam as cores na lista de produtos?', quem: 'todos', r: 'Vermelho = sem estoque. Laranja = abaixo do estoque mínimo (hora de repor).' },
   { p: 'Como abro o documento de um número (venda, condicional, troca)?', quem: 'todos', r: 'Clique no número em qualquer lista: o sistema abre o documento que gerou aquele número.' },
   { p: 'Apareceu "Não foi possível gravar no banco de dados".', quem: 'todos', r: 'Não feche a janela: o sistema tenta de novo a cada 5 segundos e avisa quando voltar. Se demorar, feche e abra pelo atalho Controle de Estoque (ele religa o servidor) e avise o administrador.' },
@@ -6198,7 +6293,7 @@ const DET_ANTES = {
 };
 // detalhe calculado DEPOIS (registros novos)
 const COLS_LOG = [['vendas', v => `Venda nº ${nDoc(v.id)} · ${fmtR(v.total)} · ${pecasV(v)} peça(s) · ${v.cliente || 'consumidor'} · ${v.pagamento || ''}`], ['condicionais', c => `Condicional nº ${nDoc(c.id)} · ${c.cliente} · ${c.itens.reduce((s, i) => s + i.qtd, 0)} peça(s)`],
-  ['trocas', t => `Troca nº ${nDoc(t.id)} · ${fmtR(t.valor)} · ${t.cliente || ''} · ${t.destino === 'credito' ? 'virou crédito' : (t.formaDev === 'Pix' ? 'devolvido por Pix' : 'dinheiro devolvido')}`], ['entradas', e => `Entrada nº ${nDoc(e.id)} · ${e.fornecedor || ''} · ${e.itens.reduce((s, i) => s + i.qtd, 0)} peça(s) · ${fmtR(e.total)}`],
+  ['trocas', t => `Troca nº ${nDoc(t.id)} · ${fmtR(t.valor)} · ${t.cliente || ''} · ${destTroca(t)}`], ['entradas', e => `Entrada nº ${nDoc(e.id)} · ${e.fornecedor || ''} · ${e.itens.reduce((s, i) => s + i.qtd, 0)} peça(s) · ${fmtR(e.total)}`],
   ['clientes', c => 'Cliente ' + c.nome], ['produtos', p => p.codigo], ['receber', r => `${origemRec(r)} ${r.parcela}/${r.de} · ${fmtR(r.valor)}`], ['pagar', p => `${p.descricao} · ${fmtR(p.valor)}`]];
 Object.keys(ACT).forEach(k => {
   if (LOG_PROPRIO.indexOf(k) >= 0 || NAO_LOGAR.indexOf(k) >= 0) return;
@@ -6837,9 +6932,16 @@ function gerarCashback(v, pg) {
   db.creditos.push({ id: db.seq.cred++, data: agora(), clienteId: pg.cl.id, valor: val, ref: 'Cashback da venda nº ' + nDoc(v.id), cashback: true, validade: somaDias(int(f.dias) || 60), venda: v.id, usuario: eu.nome });
   v.cashback = { valor: val, validade: somaDias(int(f.dias) || 60) };
 }
-function estornarCashback(v) {
-  const g = db.creditos.find(c => c.cashback && c.venda === v.id && c.valor > 0); if (!g || db.creditos.some(c => c.estornoDe === g.id)) return;
-  db.creditos.push({ id: db.seq.cred++, data: agora(), clienteId: g.clienteId, valor: -g.valor, ref: 'Estorno do cashback – venda nº ' + nDoc(v.id) + ' cancelada', estornoDe: g.id, usuario: eu.nome });
+// frac: parte da venda devolvida (1 ou vazio = venda inteira). Só estorna o que ainda está no lote do cashback:
+// o que já venceu ou foi usado não é descontado de novo. Devolve o valor estornado.
+function estornarCashback(v, frac, motivo) {
+  const g = db.creditos.find(c => c.cashback && c.venda === v.id && c.valor > 0); if (!g) return 0;
+  const ja = -db.creditos.filter(c => c.estornoDe === g.id).reduce((s, c) => s + c.valor, 0), falta = r2(g.valor - ja);
+  const quer = frac == null || frac >= 1 ? falta : Math.min(falta, r2(g.valor * frac));
+  const lote = lotesCredito(g.clienteId).find(l => l.id === g.id), val = r2(Math.min(quer, falta - (lote && lote.vencido || 0)));
+  if (!(val > 0.004)) return 0;
+  db.creditos.push({ id: db.seq.cred++, data: agora(), clienteId: g.clienteId, valor: -val, ref: 'Estorno do cashback – venda nº ' + nDoc(v.id) + (motivo || ' cancelada'), estornoDe: g.id, usuario: eu.nome });
+  return val;
 }
 const textoMsg = (t, d) => String(t || '').replace(/\{(\w+)\}/g, (m, k) => d[k] != null ? d[k] : '');
 let fidAba = 'mes';
@@ -7192,7 +7294,9 @@ const MANUAL = [
     <p class="mn-dica">Regra: nunca entregue a senha do master à loja. Enquanto não existe master, um administrador consegue criar o primeiro; depois disso, só um master cria outro.</p>
     ${mnP('login', 'Tela de entrada (usuário e senha de cada pessoa).')}
     <p class="mn-dica">Quem sai da loja: <b>Bloquear</b> em Usuárias / usuários (com motivo), nunca apagar — o histórico continua. O bloqueio derruba na hora quem está usando o sistema (até 15 s) e as sessões do celular. O login pode ser trocado em Editar / senha; o registro de atividades guarda o antigo e o novo.</p>
-    <p class="mn-dica">Campos de dinheiro (desde 2026.12.09): máscara única em <code>CAMPOS_MOEDA</code> (só números e vírgula, milhar automático, 2 casas ao sair) e <code>CAMPOS_DEC</code> para percentual/markup. Campo novo de valor deve entrar numa dessas listas. <code>num()</code> lê "1.234" como 1234 (ponto de milhar sem vírgula).</p>
+    <p class="mn-dica">Regras de dinheiro desde 2026.12.09-02: venda com troca não cancela inteira (<code>trocasDaVenda</code>); troca grava <code>abatido</code> (parcelas do crediário), <code>valorDev</code> (dinheiro/Pix, limitado a <code>valorPagoVenda</code> menos o já devolvido) e <code>credito</code>; cashback estornado proporcional, sem descontar a parte vencida (<code>estornarCashback</code>); devolução limitada ao que resta da venda; comissão sobre o recebido desconta só <code>valor − abatido</code>; cancelamento no mesmo caixa conta só a devolução que passa do que entrou na mesma forma; comissão recusa período sobreposto.</p>
+    <p class="mn-dica">Celular (servidor 2026.12.09-02): o perfil é lido do banco a cada pedido. Vendedor grava só vendas/movimentos/créditos/parcelas/registro novos (número inteiro novo; se o número já existe com outro conteúdo gravado depois da versão do celular, responde 409 e o celular recarrega; registro antigo diferente é recusado, exceto o nome do cliente atualizado em cascata, que é ignorado; exclusão de auditoria cortada pelo limite é ignorada), clientes, inventário e leituras de contagem (apaga só as próprias), e no produto só estoque, local e foto; o resto é descartado, anotado no <code>servidor.log</code> ("gravação recusada") e devolvido em <code>recusado</code> (o celular avisa e recarrega). A versão base do Vendedor é limitada à versão atual do banco. Vendedor não recebe <code>pagar</code>, <code>comissoes</code> nem <code>config.bkCripto</code> e não pode forçar gravação. Administrador e master pelo celular continuam sem essa trava.</p>
+    <p class="mn-dica">Campos de dinheiro (desde 2026.12.09): máscara única em <code>CAMPOS_MOEDA</code> (estilo maquininha: dígitos entram pela direita, <code>ehCentavos</code>; desconto em % usa a máscara livre) e <code>CAMPOS_DEC</code> para percentual/markup. Campo novo de valor deve entrar numa dessas listas. <code>num()</code> lê "1.234" como 1234 (ponto de milhar sem vírgula).</p>
     <p class="mn-dica">Registro de atividades à prova de alteração (desde 2026.11.27): o servidor grava cada linha do Histórico de logs com um selo SHA-256 da linha anterior (coluna <code>cadeia</code> da tabela <code>logs</code>; último selo em <code>meta.__logsSelo</code>). A conferência refaz a corrente toda e acusa linha alterada, apagada (no meio ou no fim) ou incluída por fora. Limite: quem conhecer o método e recalcular a corrente inteira passa na conferência local; por isso o selo do dia vai no e-mail de monitoramento — compare com os e-mails antigos se houver suspeita.</p>` },
   { id: 'implantacao', t: 'Implantação numa loja nova (passo a passo)', h: `
     <ol class="mn-passos">

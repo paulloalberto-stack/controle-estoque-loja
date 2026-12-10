@@ -1,18 +1,25 @@
 {
- "versao": "2026.12.09-01",
- "publicadoEm": "09/12/2026 21:35",
+ "versao": "2026.12.09-02",
+ "publicadoEm": "09/12/2026 22:23",
  "arquivo": "Controle_Estoque_Loja.html",
- "sha256": "c799ea9a22922cab9c7cf49a4492e8c0fdef0c628463aa1d7485a1b4bbdcbda3",
- "tamanho": 861354,
- "assinatura": "MpqikW5zO9gu1wU7f1nVPKMdU05NUlWLfL3/M5DF5qzPUlh7Ho46YP/OA6rlolsMgeWus3FmVjmAJ+0f9Dl7Fpa9JaQF7Be3kfw3nQJQ/h0ATXp2EfqLWvGufOKokCnszvuf9qXRcHTLj2wzTlw7vDuBdDXTpVqzuL2KUtLwftKbqsc39IyNIe9X3ypGXv+qGGwtR2aBvzU01xMeoq8oc4+GyTs7tMtw1aLlafLtUtPDZSg3jteb6DMUbRn4D6ACtM48hlZ3WjGf67OxKYIliQ1BY2OHM8W8K6RfwoYdvc1kltp2M7pePN/jRxjih1GziKiC07xXi3gMYc5QmwvMg1vtesUkYwpBQuP3qXG/ZZQI2Uvih+RezL22CPAsUdXWFkOZ3KtI3VksDZ+3l8ljWNja9ms3P4l3Pj8jbi6QbiIarPM8lMtms9DNzzavZuWTssJMUAn58582X6VbvIXE2h0d8sVxLtSZydA4p5J2LGXzcZObfnOUVfpvmu4ws4BS",
+ "sha256": "aa9b86fc5b6f204fcb685c7fb6c1bcf2220b529c31eb181e362a47ac5dbe7e4c",
+ "tamanho": 874810,
+ "assinatura": "jGYGCbDohvSACeq9Dzys0++a55ZJYwlVpYr/17mMFZlLOtVL3Pzk1DtlC+bkcrial9PCm6oyPEk5wlRSI7k9YWnq0gvsAMzMS5O3I9gccSQaEks1om3lUOmlqJZpaDpr8qcSxO7aXWXscMjzMK/3EgDKH+Mrn3NJ66+8DRDNb+415BO7I9eewMfeGqgtm/cY7iYvV/6fAdI1TG7XOlOXbpSafm97z9RvUt5IjC+Muq+CBHyDRiO8tp5gFHlpIV/fWdLcdeppm3WBFZhcIlW1C01rnynQfHLK8Ec8tkOWAAs1FEwAzLTm26awdFHcV0adnc69F2Zbd/ni+EccmRxTfl8922LFyAOV6nxXLDSxyhsbQ9HRRfQj71BIEgBW7Y0Mfzlg/lY4/1aCJt10YAv+T1lLVj8IaWGTHHqqArt/pLXyXp8kXg6jcA4slDCDBZwlTJLiBzL7VIxA25bQN68OgyeQO376Ary3FgWZw6vqZ/6eTJasQ89N2bVoCM2O2IVB",
  "novidades": [
-  "Campos de dinheiro só aceitam números: fechamento e abertura do caixa, sangria, suprimento, vendas, pagamentos, contas a pagar e a receber, produtos, metas, fidelidade e conciliação. Letras são ignoradas, o ponto de milhar entra sozinho e, ao sair do campo, o valor fica no formato 1.234,50. Campos de percentual e markup também só aceitam números e vírgula."
+  "Campos de dinheiro no estilo da maquininha: os números entram pela direita, sem digitar vírgula (para R$ 1.234,50 digite 123450). Tocar num campo já preenchido seleciona o valor para trocar. No desconto, trocar entre R$ e % refaz o número.",
+  "Venda que já teve troca ou devolução não pode mais ser cancelada inteira (as peças e o dinheiro voltavam em dobro): devolva o restante em Trocas e devoluções.",
+  "Devolução estorna o cashback da venda, na proporção das peças devolvidas. Cashback que já venceu não é descontado de novo (antes ficava negativo em dobro).",
+  "Devolução de venda no crediário abate primeiro as parcelas em aberto. \"Devolver o valor\" em dinheiro/Pix só vai até o que o cliente pagou de fato; a parte paga com vale-troca, cashback ou presente volta como crédito.",
+  "Cancelar no mesmo dia uma venda paga no cartão e devolver em dinheiro agora tira o valor da gaveta no fechamento do caixa.",
+  "Comissão: não deixa fechar um período que cruza outro já fechado do mesmo vendedor (pagava duas vezes).",
+  "Celular: o servidor confere o perfil. O Vendedor só registra vendas, clientes, contagem do inventário e baixa de estoque; não altera preço, custo, vendas antigas nem contas, e não recebe contas a pagar e comissões. Se algo for recusado, o celular avisa e recarrega.",
+  "Comissão sobre o recebido: a devolução que só abateu parcelas do crediário não é descontada de novo. Lista de trocas mostra quanto foi devolvido, virou crédito ou abateu parcelas."
  ],
  "servidor": {
-  "versao": "2026.11.27-01",
+  "versao": "2026.12.09-02",
   "arquivo": "servidor.py",
-  "sha256": "557df8f667818c4137059d8374df3d507acd3063237819d32c057872d506068a",
-  "assinatura": "C0KxRhWoGgel7ctWZNYqQl5T6B1ljD8+aFD08sFEafZo9k5fzkC1Iu3Od2HKR0G9ON2Qmdcl8I4pUjIAbuhu0d9EwQ4nYrkRcn+8m5KENHuZz3r0sz5pS5sCLxJYvPPL44ctlUBFQ9Lci15JfmiWn39MJrb2YYGcgSgujwRUWBcPB1qUS4yn53if/JeTDjKG4pWHgT5FONnuE9qXpLEXwZegO8il5LmI3BfAfyuT4l0dgGUPzJzl11UcEq1jMTgzmU26gEeBjeIqTCZ/CXuLZZKFi3JdOdT+VXUwC8BotgPyLAd/BYLRb6Do9FyjOeEhS1SV9RvGgm23Fe8m509BwX8TVuugwsDERYhrhiWv+xhJVjjH3RlFT1WiyxigieATWnLt1puctOPm2FdqE+/98ZlBKha8NdrjFzzEhVreh4mrQKmMRuCzx0lFWCUiYjDtx6QsB7kr9JwaHIrls5wMQTzdvszJjstl6/blgFs/B0nX0S/svBOfChmm5M1PDlBd",
-  "tamanho": 106599
+  "sha256": "43592c18eadf38ca0b80fd85ed4c0e6f63b5b677bdb87dc1bd15c73178ede6da",
+  "assinatura": "YbaCn9ERnP33rO8P1iVu6Lr/ovse0upQXvdRJk9VGkF2Lssz7dzBIevNxxCA5yDpu9Vhz+0xki0YfEDFEu5mm3+lQ8USMDJSa8o++xZhumXzt/KXpY1V9STwcvMYG3LHf2lIyPITnsFvaGYYGLbdAw1fXyZAp3byLVoNauE/isB+lfUmA/kIFeCGJWwp+t9rDsxFVcXqnDg4lq8ESZnlWHxFT5JyumQVFvci5Jn243O9Xz9d2UATuS1Xh/FRGWexwNA2xGCLTzIiFNG0Za/ic8qN49O7NOCGi+gggxyMdm3Z9sJnjCAUm7Iz6R1bf8Y74H3uvpHIDlKowLtFBXNhTuB8zq14nBAcOeoj75GLMJCHs0yypr0EWPJn+TQfKJJvjPqFUk7ReAILA0y1uO8AtH2D2D2LVR2j6dXURtMcQegH1lEz0K1C9ObhL3L080iLJz8sAhb6Lsg8ZZJIcVuYKkVpEgGOLFOnpLIskdJQiUXCSn4PBV+rqFOjnjtEYMQk",
+  "tamanho": 115228
  }
 }
