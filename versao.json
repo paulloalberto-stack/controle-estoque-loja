@@ -1,10 +1,10 @@
 {
  "versao": "2026.12.09-02",
- "publicadoEm": "09/12/2026 22:23",
+ "publicadoEm": "09/12/2026 22:24",
  "arquivo": "Controle_Estoque_Loja.html",
- "sha256": "aa9b86fc5b6f204fcb685c7fb6c1bcf2220b529c31eb181e362a47ac5dbe7e4c",
- "tamanho": 874810,
- "assinatura": "jGYGCbDohvSACeq9Dzys0++a55ZJYwlVpYr/17mMFZlLOtVL3Pzk1DtlC+bkcrial9PCm6oyPEk5wlRSI7k9YWnq0gvsAMzMS5O3I9gccSQaEks1om3lUOmlqJZpaDpr8qcSxO7aXWXscMjzMK/3EgDKH+Mrn3NJ66+8DRDNb+415BO7I9eewMfeGqgtm/cY7iYvV/6fAdI1TG7XOlOXbpSafm97z9RvUt5IjC+Muq+CBHyDRiO8tp5gFHlpIV/fWdLcdeppm3WBFZhcIlW1C01rnynQfHLK8Ec8tkOWAAs1FEwAzLTm26awdFHcV0adnc69F2Zbd/ni+EccmRxTfl8922LFyAOV6nxXLDSxyhsbQ9HRRfQj71BIEgBW7Y0Mfzlg/lY4/1aCJt10YAv+T1lLVj8IaWGTHHqqArt/pLXyXp8kXg6jcA4slDCDBZwlTJLiBzL7VIxA25bQN68OgyeQO376Ary3FgWZw6vqZ/6eTJasQ89N2bVoCM2O2IVB",
+ "sha256": "fe020f682075f6f3a1bcd2c019b283abe726a22c20c85b94fd68db6f5c9ccee5",
+ "tamanho": 874808,
+ "assinatura": "GJLcnUF2CCtTqvc625vyxZdYVtKnEow+yGyDpwYJQfiUnqEkn7nWPS8ZFMXoFrBDuy/b2yYplXsQvsInMA7KH2VlYXvag+OaF/MvWvUcJTvTZQrjI50StSUgHCZoFGlBMK2T+zUpcWTRFDIs6o/eDN0y7cun8Qp62rioSic/fLrMlcGX/TEBTnjD4ECqSGK+RousiP5PB3Vodcy4r5SNLz7CB6+oVdjp05IDToyLxscD2oegVM9+db092XVze7GnQM/oCOMAtswaiDJsxFRRo2F+xfmn2HXqQMOvxN0hPIguUEGnPawBOk4vqJU4ZlWWrwo/CWizg0z6kFFDH3zRYIwVvGND3R+QqrS6vBq7r2FR1No5w07nge4VANNcV9jdC5yoSIH0TuNfD6hZGrNjzQ6vOyoq6xKgGmVWrEe0BFetLuPwfEZV7BiOG+FmKA6ns7z5VogGyvfrqVlLgq0tPidvoTKJdw1wyTl6PbVW+umpJw6sXDAX4rGZp0SRs1rA",
  "novidades": [
   "Campos de dinheiro no estilo da maquininha: os números entram pela direita, sem digitar vírgula (para R$ 1.234,50 digite 123450). Tocar num campo já preenchido seleciona o valor para trocar. No desconto, trocar entre R$ e % refaz o número.",
   "Venda que já teve troca ou devolução não pode mais ser cancelada inteira (as peças e o dinheiro voltavam em dobro): devolva o restante em Trocas e devoluções.",
